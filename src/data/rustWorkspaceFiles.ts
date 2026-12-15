@@ -6,9 +6,79 @@ export interface WorkspaceSourceFile {
 
 export const RUST_WORKSPACE_FILES: WorkspaceSourceFile[] = [
   {
+    path: 'README.md',
+    name: 'README.md',
+    content: `# ServoShield (\`privacy-shield\`)
+
+A standalone Rust ad and tracker filtering library (\`privacy-shield\`) backed by [\`adblock-rust\`](https://github.com/brave/adblock-rust) and [\`redb\`](https://github.com/cberner/redb), alongside an early-stage desktop browser prototype written mostly in Rust on top of [Servo](https://servo.org/).
+
+> **Project status:** \`privacy-shield\` is built, tested, and ready to use as a standalone Rust crate today. The Servo browser shell is not built yet—everything browser-facing is planned and scoped strictly through Phase 3 until the core engine hook works.
+
+## Working Now (\`privacy-shield\` crate)
+
+- **Network request filtering:** Evaluates \`(request_url, source_url, request_type)\` against Adblock Plus / EasyList-syntax rules via \`adblock-rust\`.
+- **Per-site & global toggles:** Thread-safe \`Arc<RwLock<...>>\` state with atomic local persistence in \`redb\` (\`settings\` and \`disabled_sites\` tables).
+- **Cosmetic CSS lookup:** Generates \`display: none !important;\` selectors for a given page URL (\`cosmetic_css_for\`).
+- **Lock-free telemetry stream:** Emits \`BlockedEvent\` structs over a \`crossbeam-channel\` receiver for UI or CLI consumers.
+- **Standalone test suite & CLI example:** Compiles in under 30 seconds on stable Rust with zero C++ dependencies.
+
+## Planned (Minimal Browser Shell — Phases 1–3)
+
+These features do **not** exist yet:
+
+- **Phase 1 — Servo bootstrap:** Minimal single-window \`servoshell\` host with \`WebRender\`.
+- **Phase 2 — Minimal \`egui\` UI:** Address bar, reload button, and a single Omnibox Shield toggle + blocked counter.
+- **Phase 3 — Native \`http_loader\` hook:** Wire \`privacy-shield\` directly into Servo's \`net\` resource pipeline to drop trackers before DNS resolution and inject Stylo cosmetic stylesheets before paint.
+
+*Vertical tabs, isolated cookie-jar workspaces, split-screen viewports, and OS installers are explicitly deferred until Phase 3 works end-to-end.*
+
+## Architecture
+
+\`\`\`text
+Planned Browser Shell (winit + egui)
+  ├── Telemetry (crossbeam-channel) <── [WORKING] privacy-shield (adblock-rust + redb)
+  └── Toggle State (Arc<RwLock>)    ──> [PLANNED] Servo Core (libservo: net -> Stylo -> WebRender)
+\`\`\`
+
+## Quick Start (\`privacy-shield\` — <30s build)
+
+Requires the pinned stable Rust toolchain in \`rust-toolchain.toml\` (MSRV \`1.80\`).
+
+\`\`\`bash
+git clone https://github.com/Zcross091/rust-browser.git
+cd rust-browser
+
+# Run the unit test suite (blocking, cosmetic CSS, telemetry, redb persistence)
+cargo test -p privacy-shield
+
+# Run the standalone URL checker example
+cargo run -p privacy-shield --example check_url
+\`\`\`
+
+## Full Servo Build Note (Planned)
+
+Servo is written mostly in Rust, but its JavaScript engine (\`mozjs\` / SpiderMonkey) is C++. When Phase 1 lands, building the full browser shell will require \`python3\`, \`clang\`/\`llvm\`, \`ninja\`, and \`cmake\`, and will follow Servo's pinned stable \`rust-toolchain.toml\`. Expect a **20–60+ minute cold build** on a typical machine unless \`sccache\` or prebuilt \`mozjs\` binaries are configured.
+
+## Filter Lists & Licensing
+
+This repository does **not** bundle EasyList or EasyPrivacy files directly. Unit tests and examples use a tiny original sample ruleset under MPL-2.0.
+
+If you load EasyList or EasyPrivacy at runtime from [The EasyList authors (https://easylist.to/)](https://easylist.to/), note that EasyList and EasyPrivacy are dual-licensed under **GPLv3+** and **CC BY-SA 3.0+**. Any redistribution of modified EasyList files must comply with those license terms and retain attribution to *The EasyList authors (https://easylist.to/)*.
+
+## License
+
+Source code in this repository is licensed under the **Mozilla Public License 2.0 (MPL-2.0)** — see [LICENSE](LICENSE).
+`,
+  },
+  {
     path: 'crates/privacy-shield/src/lib.rs',
     name: 'lib.rs',
-    content: `use adblock::lists::{FilterSet, ParseOptions};
+    content: `//! Standalone ad and tracker filtering engine backed by \`adblock-rust\` and \`redb\`.
+//!
+//! Designed for embedding into Servo's \`net\` resource loader or any Rust HTTP client,
+//! with lock-free blocked-event telemetry over \`crossbeam-channel\`.
+
+use adblock::lists::{FilterSet, ParseOptions};
 use adblock::request::Request;
 use adblock::Engine;
 use crossbeam_channel::{unbounded, Receiver, Sender};
@@ -264,27 +334,44 @@ mod tests {
 `,
   },
   {
-    path: 'Cargo.toml',
-    name: 'Cargo.toml',
-    content: `[workspace]
-resolver = "2"
-members = [
-    "crates/privacy-shield",
-]
+    path: 'crates/privacy-shield/examples/check_url.rs',
+    name: 'check_url.rs',
+    content: `use privacy_shield::PrivacyShield;
 
-[workspace.package]
-version = "0.1.0"
-edition = "2021"
-license = "MPL-2.0"
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Minimal original MPL-2.0 sample rules (no bundled EasyList files)
+    let sample_rules = vec![
+        "||doubleclick.net^".to_string(),
+        "||google-analytics.com^".to_string(),
+        "news.rustwire.dev##.ad-banner".to_string(),
+        "news.rustwire.dev##.sponsored-card".to_string(),
+    ];
 
-[workspace.dependencies]
-adblock = "0.9"
-crossbeam-channel = "0.5"
-redb = "2.1"
-serde = { version = "1.0", features = ["derive"] }
-thiserror = "2.0"
-tracing = "0.1"
-url = "2.5"
+    let db_path = std::env::temp_dir().join("servoshield_example.redb");
+    let (shield, rx) = PrivacyShield::new(&db_path, &sample_rules)?;
+
+    let page = "https://news.rustwire.dev/servo-webrender-2026";
+    let probes = [
+        ("https://news.rustwire.dev/article.css", "stylesheet"),
+        ("https://stats.doubleclick.net/pixel.js", "script"),
+        ("https://www.google-analytics.com/g/collect?v=2", "xmlhttprequest"),
+    ];
+
+    for (url, req_type) in probes {
+        let blocked = shield.should_block_request(1, url, page, req_type);
+        println!("{:<7}  {:<14}  {}", if blocked { "BLOCKED" } else { "ALLOWED" }, req_type, url);
+    }
+
+    if let Some(css) = shield.cosmetic_css_for(page) {
+        println!("\\nCosmetic CSS -> {}", css);
+    }
+
+    let blocked_events: Vec<_> = rx.try_iter().collect();
+    println!("Telemetry events captured: {}", blocked_events.len());
+
+    let _ = std::fs::remove_file(db_path);
+    Ok(())
+}
 `,
   },
   {
@@ -294,6 +381,13 @@ url = "2.5"
 name = "privacy-shield"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Thread-safe ad and tracker blocker with redb per-site persistence, cosmetic CSS lookup, and crossbeam telemetry."
+repository = "https://github.com/Zcross091/rust-browser"
+readme = "../../README.md"
+keywords = ["adblock", "privacy", "servo", "redb", "filtering"]
+categories = ["network-programming", "web-programming"]
 
 [dependencies]
 adblock.workspace = true
@@ -306,74 +400,36 @@ url.workspace = true
 `,
   },
   {
-    path: 'README.md',
-    name: 'README.md',
-    content: `# RustEdge
+    path: 'Cargo.toml',
+    name: 'Cargo.toml',
+    content: `[workspace]
+resolver = "2"
+members = [
+    "crates/privacy-shield",
+]
 
-A privacy-first desktop browser written in pure Rust on top of [Servo](https://servo.org/), pairing \`egui\` vertical tabs, workspaces, and split-screen with native network-layer ad and tracker blocking.
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MPL-2.0"
+rust-version = "1.80"
 
-## Features
-
-- **Native Privacy Shield (\`adblock-rust\` + \`redb\`):** Drops ads and trackers inside Servo's \`net\` pipeline before DNS resolution, with global and per-site toggles persisted locally and Stylo cosmetic CSS injection before first paint.
-- **Live Telemetry (\`crossbeam-channel\`):** Streams per-tab blocked request counts and domains to the Omnibox without blocking UI frames.
-- **Workspace UX (\`egui\` + \`WebRender\`):** Collapsible vertical tabs, isolated per-workspace cookie jars, dual-\`WebViewId\` split-screen, and a \`Ctrl+K\` command palette.
-
-## Architecture
-
-\`\`\`text
-Browser Shell (winit + egui)
-  ├── Telemetry (crossbeam-channel) <── privacy-shield (adblock-rust + redb)
-  └── Toggle State (Arc<RwLock>)    ──> Servo Core (libservo: net -> Stylo -> WebRender)
-\`\`\`
-
-\`\`\`text
-rust-browser/
-├── Cargo.toml
-├── crates/
-│   ├── privacy-shield/   # Network blocker, cosmetic CSS, redb store
-│   ├── browser-ui/       # (Planned) egui chrome, vertical tabs, shield popover
-│   └── browser-shell/    # (Planned) servoshell fork & libservo host
-└── assets/filters/       # Bundled EasyList / EasyPrivacy rulesets
-\`\`\`
-
-## Getting Started
-
-Requires stable Rust (1.80+). Full shell builds also require \`python3\`, \`clang\`/\`llvm\`, \`ninja\`, \`cmake\`, and optionally \`sccache\` to avoid rebuilding \`mozjs\`.
-
-\`\`\`bash
-git clone https://github.com/Zcross091/rust-browser.git
-cd rust-browser
-
-# Test the standalone privacy-shield crate
-cargo test -p privacy-shield
-
-# Build the browser shell (in progress)
-export RUSTC_WRAPPER=sccache
-cargo run --release -p browser-shell
-\`\`\`
-
-## Roadmap
-
-- [x] Workspace setup and \`privacy-shield\` crate (\`adblock-rust\`, \`redb\`, cosmetic CSS, telemetry)
-- [ ] Phase 1: \`servoshell\` bootstrap with hardware-accelerated \`WebRender\`
-- [ ] Phase 2: \`egui\` Omnibox, vertical tab sidebar, and keyboard shortcuts
-- [ ] Phase 3: Wire \`PrivacyShield\` into Servo \`http_loader\` + filter updater
-- [ ] Phase 4: Split-screen viewports, isolated cookie-jar workspaces, local history
-- [ ] Phase 5: Cross-platform release packaging (\`.msi\`, \`.AppImage\`, \`.deb\`, \`.dmg\`)
-
-## Contributing
-
-Open an issue before large architectural PRs. Verify checks locally:
-
-\`\`\`bash
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets
-cargo test --workspace
-\`\`\`
-
-## License
-
-Licensed under [MPL-2.0](LICENSE).
+[workspace.dependencies]
+adblock = "0.9"
+crossbeam-channel = "0.5"
+redb = "2.1"
+serde = { version = "1.0", features = ["derive"] }
+thiserror = "2.0"
+tracing = "0.1"
+url = "2.5"
+`,
+  },
+  {
+    path: 'rust-toolchain.toml',
+    name: 'rust-toolchain.toml',
+    content: `[toolchain]
+channel = "1.80.0"
+components = ["rustfmt", "clippy"]
 `,
   },
 ];

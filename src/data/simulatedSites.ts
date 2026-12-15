@@ -28,7 +28,7 @@ export const SIMULATED_SITE_CATALOG: SimulatedPageContent[] = [
     heroAlt: 'Dark aluminum workstation with optical prism refracting copper light',
     paragraphs: [
       'Linking adblock-rust directly into Servo’s resource manager evaluates every script, image, and XHR request on the network thread before a single DNS lookup or TLS handshake occurs.',
-      'Querying url_cosmetic_resources feeds matching CSS selectors straight into Servo’s Stylo engine as a user stylesheet, collapsing ad containers before first paint. Toggle the Shield off in the Omnibox to see the blocked trackers and hidden ad slots reappear.',
+      'Querying url_cosmetic_resources feeds matching CSS selectors straight into Servo’s Stylo engine as a user stylesheet, collapsing ad containers before first paint. Click Play Demo or toggle the Shield in the Omnibox to watch the blocked trackers and hidden ad slots toggle live.',
     ],
     resources: [
       { url: 'https://news.rustwire.dev/article.css', type: 'stylesheet', label: 'Stylesheet', sizeKb: 24 },
@@ -112,7 +112,7 @@ export const SIMULATED_SITE_CATALOG: SimulatedPageContent[] = [
       'Lightweight constellation pipelines and native Rust network interception avoid Chromium’s per-origin process overhead and JS extension IPC latency.',
     ],
     tableData: {
-      headers: ['Metric', 'RustEdge (Servo)', 'Chromium + Ext', 'Delta'],
+      headers: ['Metric', 'ServoShield (Target)', 'Chromium + Ext', 'Delta'],
       rows: [
         ['Resident Memory', '312 MB', '1,180 MB', '-73.6%'],
         ['Ad Check Latency', '0.04 ms', '1.85 ms', '46x faster'],

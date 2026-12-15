@@ -236,7 +236,7 @@ export function runPrivacyShieldUnitTests(): UnitTestResult[] {
   const baseRules: FilterRule[] = [
     { id: 't1', raw: '||doubleclick.net^', listName: 'EasyList', enabled: true, kind: 'network' },
     { id: 't2', raw: '||analytics.example.com^', listName: 'EasyPrivacy', enabled: true, kind: 'network' },
-    { id: 't3', raw: 'example.org##.ad-banner', listName: 'RustEdge Cosmetic', enabled: true, kind: 'cosmetic' },
+    { id: 't3', raw: 'example.org##.ad-banner', listName: 'Sample Cosmetic', enabled: true, kind: 'cosmetic' },
     { id: 't4', raw: '@@||safe.doubleclick.net^', listName: 'Custom', enabled: true, kind: 'network' },
   ];
   const enabledSettings: ShieldSettings = {

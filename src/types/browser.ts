@@ -11,7 +11,7 @@ export type RequestType =
 export interface FilterRule {
   id: string;
   raw: string;
-  listName: 'EasyList' | 'EasyPrivacy' | 'RustEdge Cosmetic' | 'Custom';
+  listName: 'EasyList' | 'EasyPrivacy' | 'Sample Cosmetic' | 'Custom';
   enabled: boolean;
   kind: 'network' | 'cosmetic';
 }

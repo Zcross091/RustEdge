@@ -5,10 +5,12 @@ import {
   BookOpen,
   Columns2,
   Lock,
+  Play,
   RotateCw,
   ShieldAlert,
   ShieldCheck,
   ShieldOff,
+  Square,
   X,
 } from 'lucide-react';
 import { BrowserTab, FilterRule, ShieldSettings, Workspace } from '../types/browser';
@@ -49,6 +51,9 @@ interface BrowserWorkspaceProps {
   onOpenShieldLab: () => void;
 }
 
+const DEMO_URL = 'https://news.rustwire.dev/servo-webrender-2026';
+const DEMO_DOMAIN = 'news.rustwire.dev';
+
 export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
   workspaces,
   activeWorkspace,
@@ -79,7 +84,9 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
   const [shieldPopoverOpen, setShieldPopoverOpen] = useState(false);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [isDraggingSplit, setIsDraggingSplit] = useState(false);
+  const [demoPhase, setDemoPhase] = useState<'idle' | 'exposing' | 'blocking'>('idle');
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
+  const demoTimersRef = useRef<number[]>([]);
 
   const primaryTab: BrowserTab =
     activeWorkspace.tabs.find((t) => t.id === activeWorkspace.activeTabId) ??
@@ -104,6 +111,56 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
       setFocusedPane('primary');
     }
   }, [secondaryTab, focusedPane]);
+
+  const stopDemo = () => {
+    demoTimersRef.current.forEach((id) => window.clearTimeout(id));
+    demoTimersRef.current = [];
+    setDemoPhase('idle');
+  };
+
+  useEffect(() => {
+    return () => {
+      demoTimersRef.current.forEach((id) => window.clearTimeout(id));
+    };
+  }, []);
+
+  const handleToggleDemo = () => {
+    if (demoPhase !== 'idle') {
+      stopDemo();
+      onToggleSiteShield(DEMO_DOMAIN, true);
+      return;
+    }
+
+    setShieldPopoverOpen(false);
+    if (activeFocusedTab.readerMode) {
+      onToggleReaderMode(activeFocusedTab.id);
+    }
+    if (activeFocusedTab.url !== DEMO_URL) {
+      onNavigateTab(activeFocusedTab.id, DEMO_URL);
+    }
+    if (!settings.globalEnabled) {
+      onToggleGlobalShield(true);
+    }
+    if (!settings.cosmeticEnabled) {
+      onToggleCosmeticShield(true);
+    }
+
+    // Step 1: Pause shield to expose ads & trackers on the news article
+    setDemoPhase('exposing');
+    onToggleSiteShield(DEMO_DOMAIN, false);
+
+    // Step 2: Re-enable shield to block 5 requests & collapse 2 ad slots
+    const t1 = window.setTimeout(() => {
+      setDemoPhase('blocking');
+      onToggleSiteShield(DEMO_DOMAIN, true);
+    }, 2600);
+
+    const t2 = window.setTimeout(() => {
+      setDemoPhase('idle');
+    }, 5800);
+
+    demoTimersRef.current = [t1, t2];
+  };
 
   useEffect(() => {
     if (!isDraggingSplit) return;
@@ -151,6 +208,7 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
 
   const handleOmniboxSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    stopDemo();
     onNavigateTab(activeFocusedTab.id, normalizeUrlInput(omniboxValue));
     setSuggestionsOpen(false);
     omniboxInputRef.current?.blur();
@@ -168,6 +226,7 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
         onSelectWorkspace={onSelectWorkspace}
         onCreateWorkspace={onCreateWorkspace}
         onSelectTab={(tabId) => {
+          stopDemo();
           onSelectTab(tabId, 'primary');
           setFocusedPane('primary');
         }}
@@ -222,6 +281,17 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
                 aria-label="Address bar"
                 className="w-full min-w-0 bg-transparent font-mono text-xs text-[#F1F4F9] placeholder-[#667085] focus:outline-none"
               />
+              {demoPhase !== 'idle' && (
+                <span
+                  className={`ml-2 font-mono text-[11px] whitespace-nowrap shrink-0 ${
+                    demoPhase === 'exposing' ? 'text-[#D97706]' : 'text-[#16A34A]'
+                  }`}
+                >
+                  {demoPhase === 'exposing'
+                    ? 'Before · Shield Off'
+                    : 'After · 5 Blocked, 2 Hidden'}
+                </span>
+              )}
             </div>
 
             {suggestionsOpen && (
@@ -232,6 +302,7 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
                     type="button"
                     onMouseDown={(e) => {
                       e.preventDefault();
+                      stopDemo();
                       onNavigateTab(activeFocusedTab.id, site.url);
                       setSuggestionsOpen(false);
                     }}
@@ -250,7 +321,28 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
           <div className="relative flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => setShieldPopoverOpen((open) => !open)}
+              onClick={handleToggleDemo}
+              title="Play Before/After Blocker Demo on News Site"
+              className={`flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                demoPhase !== 'idle'
+                  ? 'border-[#D95D39] bg-[#D95D39] text-white'
+                  : 'border-[#252A36] bg-[#1A1E28] text-[#F1F4F9] hover:border-[#D95D39]'
+              }`}
+            >
+              {demoPhase !== 'idle' ? (
+                <Square className="h-3 w-3" />
+              ) : (
+                <Play className="h-3 w-3 text-[#D95D39]" />
+              )}
+              <span>{demoPhase !== 'idle' ? 'Stop' : 'Play Demo'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                stopDemo();
+                setShieldPopoverOpen((open) => !open);
+              }}
               className={`flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
                 shieldActive
                   ? 'border-[#16A34A]/40 bg-[#16A34A]/10 text-[#F1F4F9]'
@@ -334,6 +426,7 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
               isFocused={!secondaryTab || focusedPane === 'primary'}
               onFocus={() => setFocusedPane('primary')}
               onOpenShield={() => {
+                stopDemo();
                 setFocusedPane('primary');
                 setShieldPopoverOpen(true);
               }}
@@ -391,6 +484,7 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
                     isFocused={focusedPane === 'secondary'}
                     onFocus={() => setFocusedPane('secondary')}
                     onOpenShield={() => {
+                      stopDemo();
                       setFocusedPane('secondary');
                       setShieldPopoverOpen(true);
                     }}

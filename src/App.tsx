@@ -404,15 +404,15 @@ export default function App() {
           onClick={() => setView('browser')}
           className="text-sm font-semibold tracking-tight text-[#F1F4F9] hover:text-[#D95D39] whitespace-nowrap shrink-0 cursor-pointer"
         >
-          RustEdge
+          ServoShield
         </button>
 
         <nav className="flex items-center gap-6 text-xs font-medium">
           {(
             [
-              { id: 'browser', label: 'Browser' },
+              { id: 'browser', label: 'Blocker Demo' },
               { id: 'shield-lab', label: 'Shield Lab' },
-              { id: 'rust-workspace', label: 'Rust Crate' },
+              { id: 'rust-workspace', label: 'Release Crate' },
             ] as const
           ).map((item) => {
             const active = view === item.id;
