@@ -1,0 +1,59 @@
+name: Build and Release
+
+on:
+  push:
+    branches:
+      - '**'
+    tags:
+      - 'v*'
+
+jobs:
+  test:
+    name: Test Crate (Windows / Linux / macOS)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Run cargo test
+        run: cargo test -p privacy-shield
+
+      - name: Run cargo clippy
+        run: cargo clippy -p privacy-shield --all-targets -- --deny warnings
+
+  release-windows:
+    name: Build & Release Windows App
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          target: x86_64-pc-windows-msvc
+
+      - name: Build release binary
+        run: cargo build --release -p privacy-shield --example check_url
+
+      - name: Package artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist
+          Copy-Item target/release/examples/check_url.exe dist/servoshield-check.exe
+          Copy-Item README.md dist/
+          Copy-Item LICENSE dist/ -ErrorAction SilentlyContinue
+
+      - name: Create GitHub Release & Upload Asset
+        uses: softprops/action-gh-release@v1
+        with:
+          files: dist/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
