@@ -8,7 +8,7 @@ export const RUST_WORKSPACE_FILES: WorkspaceSourceFile[] = [
   {
     path: 'README.md',
     name: 'README.md',
-    content: `# ServoShield (\`privacy-shield\`)
+    content: `# RustEdge (\`privacy-shield\`)
 
 A standalone Rust ad and tracker filtering library (\`privacy-shield\`) backed by [\`adblock-rust\`](https://github.com/brave/adblock-rust) and [\`redb\`](https://github.com/cberner/redb), alongside an early-stage desktop browser prototype written mostly in Rust on top of [Servo](https://servo.org/).
 

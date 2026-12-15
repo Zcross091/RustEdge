@@ -112,7 +112,7 @@ export const SIMULATED_SITE_CATALOG: SimulatedPageContent[] = [
       'Lightweight constellation pipelines and native Rust network interception avoid Chromium’s per-origin process overhead and JS extension IPC latency.',
     ],
     tableData: {
-      headers: ['Metric', 'ServoShield (Target)', 'Chromium + Ext', 'Delta'],
+      headers: ['Metric', 'RustEdge (Target)', 'Chromium + Ext', 'Delta'],
       rows: [
         ['Resident Memory', '312 MB', '1,180 MB', '-73.6%'],
         ['Ad Check Latency', '0.04 ms', '1.85 ms', '46x faster'],

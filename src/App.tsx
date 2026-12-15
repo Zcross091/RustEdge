@@ -404,7 +404,7 @@ export default function App() {
           onClick={() => setView('browser')}
           className="text-sm font-semibold tracking-tight text-[#F1F4F9] hover:text-[#D95D39] whitespace-nowrap shrink-0 cursor-pointer"
         >
-          ServoShield
+          RustEdge
         </button>
 
         <nav className="flex items-center gap-6 text-xs font-medium">
