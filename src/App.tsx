@@ -4,13 +4,11 @@ import {
   AppView,
   BlockedEvent,
   FilterRule,
-  RoadmapMilestone,
   ShieldSettings,
   Workspace,
 } from './types/browser';
 import { DEFAULT_FILTER_RULES } from './data/defaultFilters';
 import { INITIAL_WORKSPACES, resolveSimulatedPage } from './data/simulatedSites';
-import { INITIAL_ROADMAP } from './data/rustWorkspaceFiles';
 import {
   checkNetworkRequest,
   classifyRuleKind,
@@ -22,112 +20,64 @@ import { RustWorkspaceView } from './components/RustWorkspaceView';
 import { CommandPalette } from './components/CommandPalette';
 
 const STORAGE_KEYS = {
-  workspaces: 'rustedge_workspaces_v1',
-  settings: 'rustedge_shield_settings_v1',
-  disabledSites: 'rustedge_disabled_sites_v1',
-  rules: 'rustedge_filter_rules_v1',
-  roadmap: 'rustedge_roadmap_v1',
+  workspaces: 'rustedge_workspaces_v2',
+  settings: 'rustedge_shield_settings_v2',
+  disabledSites: 'rustedge_disabled_sites_v2',
+  rules: 'rustedge_filter_rules_v2',
 };
 
 function loadJson<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
+    return raw ? (JSON.parse(raw) as T) : fallback;
   } catch {
     return fallback;
   }
 }
 
-function formatNowTime(): string {
-  const now = new Date();
-  return now.toTimeString().slice(0, 8);
+function nowStamp(): string {
+  return new Date().toTimeString().slice(0, 8);
 }
 
 const DEFAULT_SETTINGS: ShieldSettings = {
   globalEnabled: true,
   cosmeticEnabled: true,
-  lastFilterSync: 'Today · EasyList + EasyPrivacy',
+  lastFilterSync: 'Local',
 };
 
 export default function App() {
   const [view, setView] = useState<AppView>('browser');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const toastTimerRef = useRef<number | null>(null);
   const omniboxInputRef = useRef<HTMLInputElement | null>(null);
 
   const [workspaces, setWorkspaces] = useState<Workspace[]>(() =>
-    loadJson<Workspace[]>(STORAGE_KEYS.workspaces, INITIAL_WORKSPACES)
+    loadJson(STORAGE_KEYS.workspaces, INITIAL_WORKSPACES)
   );
-  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>(
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState(
     () => workspaces[0]?.id ?? 'ws-dev'
   );
   const [settings, setSettings] = useState<ShieldSettings>(() =>
-    loadJson<ShieldSettings>(STORAGE_KEYS.settings, DEFAULT_SETTINGS)
+    loadJson(STORAGE_KEYS.settings, DEFAULT_SETTINGS)
   );
   const [disabledSites, setDisabledSites] = useState<string[]>(() =>
-    loadJson<string[]>(STORAGE_KEYS.disabledSites, [])
+    loadJson(STORAGE_KEYS.disabledSites, [])
   );
   const [rules, setRules] = useState<FilterRule[]>(() =>
-    loadJson<FilterRule[]>(STORAGE_KEYS.rules, DEFAULT_FILTER_RULES)
-  );
-  const [roadmap, setRoadmap] = useState<RoadmapMilestone[]>(() =>
-    loadJson<RoadmapMilestone[]>(STORAGE_KEYS.roadmap, INITIAL_ROADMAP)
+    loadJson(STORAGE_KEYS.rules, DEFAULT_FILTER_RULES)
   );
   const [telemetry, setTelemetry] = useState<BlockedEvent[]>([]);
 
-  // Persist state to localStorage (redb simulation)
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEYS.workspaces, JSON.stringify(workspaces));
-    } catch {
-      // Ignore storage quota issues
-    }
-  }, [workspaces]);
-
-  useEffect(() => {
-    try {
       localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(settings));
-    } catch {
-      // Ignore storage quota issues
-    }
-  }, [settings]);
-
-  useEffect(() => {
-    try {
       localStorage.setItem(STORAGE_KEYS.disabledSites, JSON.stringify(disabledSites));
-    } catch {
-      // Ignore storage quota issues
-    }
-  }, [disabledSites]);
-
-  useEffect(() => {
-    try {
       localStorage.setItem(STORAGE_KEYS.rules, JSON.stringify(rules));
     } catch {
-      // Ignore storage quota issues
+      // Ignore storage quota errors
     }
-  }, [rules]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEYS.roadmap, JSON.stringify(roadmap));
-    } catch {
-      // Ignore storage quota issues
-    }
-  }, [roadmap]);
-
-  const showToast = useCallback((message: string) => {
-    setToastMessage(message);
-    if (toastTimerRef.current) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    toastTimerRef.current = window.setTimeout(() => {
-      setToastMessage(null);
-    }, 2800);
-  }, []);
+  }, [workspaces, settings, disabledSites, rules]);
 
   const activeWorkspace = useMemo(
     () => workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0],
@@ -143,52 +93,49 @@ export default function App() {
 
   const activeDomain = useMemo(() => extractDomain(activeTab.url), [activeTab.url]);
 
-  // Helper to evaluate a page's sub-resources and emit telemetry events
-  const recordPageTelemetry = useCallback(
+  const recordTelemetry = useCallback(
     (
       tabId: number,
       workspaceId: string,
       url: string,
-      currentRules: FilterRule[],
-      currentSettings: ShieldSettings,
-      currentDisabled: string[]
+      curRules: FilterRule[],
+      curSettings: ShieldSettings,
+      curDisabled: string[]
     ) => {
       const page = resolveSimulatedPage(url);
-      const time = formatNowTime();
+      const time = nowStamp();
       const events: BlockedEvent[] = page.resources.map((res, idx) => {
-        const resMatch = checkNetworkRequest(
+        const match = checkNetworkRequest(
           res.url,
           page.url,
           res.type,
-          currentRules,
-          currentSettings,
-          currentDisabled
+          curRules,
+          curSettings,
+          curDisabled
         );
         return {
-          id: `${Date.now()}-${tabId}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+          id: `${Date.now()}-${tabId}-${idx}`,
           timestamp: time,
           tabId,
           workspaceId,
           requestUrl: res.url,
           sourceDomain: page.domain,
           requestType: res.type,
-          matchedFilter: resMatch.matchedFilter,
-          action: resMatch.blocked ? 'blocked' : 'allowed',
-          reason: resMatch.reason,
+          matchedFilter: match.matchedFilter,
+          action: match.blocked ? 'blocked' : 'allowed',
+          reason: match.reason,
         };
       });
-
-      setTelemetry((prev) => [...events.reverse(), ...prev].slice(0, 180));
+      setTelemetry((prev) => [...events.reverse(), ...prev].slice(0, 100));
     },
     []
   );
 
-  // Seed initial telemetry for the opening tab on mount
-  const initializedRef = useRef(false);
+  const seededRef = useRef(false);
   useEffect(() => {
-    if (initializedRef.current) return;
-    initializedRef.current = true;
-    recordPageTelemetry(
+    if (seededRef.current) return;
+    seededRef.current = true;
+    recordTelemetry(
       activeTab.id,
       activeWorkspace.id,
       activeTab.url,
@@ -196,68 +143,50 @@ export default function App() {
       settings,
       disabledSites
     );
-  }, [
-    activeTab.id,
-    activeTab.url,
-    activeWorkspace.id,
-    disabledSites,
-    recordPageTelemetry,
-    rules,
-    settings,
-  ]);
+  }, [activeTab.id, activeTab.url, activeWorkspace.id, disabledSites, recordTelemetry, rules, settings]);
 
   const updateWorkspace = useCallback(
     (workspaceId: string, updater: (ws: Workspace) => Workspace) => {
-      setWorkspaces((prev) =>
-        prev.map((ws) => (ws.id === workspaceId ? updater(ws) : ws))
-      );
+      setWorkspaces((prev) => prev.map((ws) => (ws.id === workspaceId ? updater(ws) : ws)));
     },
     []
   );
 
-  const handleSelectWorkspace = useCallback((workspaceId: string) => {
-    setActiveWorkspaceId(workspaceId);
-  }, []);
-
-  const handleCreateWorkspace = useCallback(
-    (name: string) => {
-      const id = `ws-${Date.now()}`;
-      const startTabId = Date.now();
-      const newWorkspace: Workspace = {
+  const handleCreateWorkspace = useCallback((name: string) => {
+    const id = `ws-${Date.now()}`;
+    const tabId = Date.now();
+    const page = resolveSimulatedPage('https://docs.servo.org/architecture');
+    setWorkspaces((prev) => [
+      ...prev,
+      {
         id,
         name,
         accent: '#D95D39',
-        activeTabId: startTabId,
+        activeTabId: tabId,
         splitTabId: null,
         splitRatio: 0.5,
         tabs: [
           {
-            id: startTabId,
-            title: 'RustEdge Start — Local New Tab',
-            url: 'https://search.rustedge.local/',
-            history: ['https://search.rustedge.local/'],
+            id: tabId,
+            title: page.title,
+            url: page.url,
+            history: [page.url],
             historyIndex: 0,
             readerMode: false,
             lastEvaluatedAt: Date.now(),
           },
         ],
         cookies: [],
-      };
-      setWorkspaces((prev) => [...prev, newWorkspace]);
-      setActiveWorkspaceId(id);
-      showToast(`Created isolated "${name}" workspace with a fresh CookieJar.`);
-    },
-    [showToast]
-  );
+      },
+    ]);
+    setActiveWorkspaceId(id);
+  }, []);
 
   const handleSelectTab = useCallback(
     (tabId: number, pane: 'primary' | 'secondary' = 'primary') => {
-      updateWorkspace(activeWorkspace.id, (ws) => {
-        if (pane === 'secondary') {
-          return { ...ws, splitTabId: tabId };
-        }
-        return { ...ws, activeTabId: tabId };
-      });
+      updateWorkspace(activeWorkspace.id, (ws) =>
+        pane === 'secondary' ? { ...ws, splitTabId: tabId } : { ...ws, activeTabId: tabId }
+      );
     },
     [activeWorkspace.id, updateWorkspace]
   );
@@ -265,63 +194,35 @@ export default function App() {
   const handleJumpToTab = useCallback((workspaceId: string, tabId: number) => {
     setActiveWorkspaceId(workspaceId);
     setWorkspaces((prev) =>
-      prev.map((ws) =>
-        ws.id === workspaceId ? { ...ws, activeTabId: tabId } : ws
-      )
+      prev.map((ws) => (ws.id === workspaceId ? { ...ws, activeTabId: tabId } : ws))
     );
   }, []);
 
-  const handleCreateTab = useCallback(
-    (parentId?: number) => {
-      const nextId = Date.now() + Math.floor(Math.random() * 100);
-      const defaultUrl = parentId
-        ? 'https://docs.servo.org/architecture'
-        : 'https://search.rustedge.local/';
-      const page = resolveSimulatedPage(defaultUrl);
-
-      updateWorkspace(activeWorkspace.id, (ws) => ({
-        ...ws,
-        activeTabId: nextId,
-        tabs: [
-          ...ws.tabs.map((t) =>
-            t.id === parentId ? { ...t, collapsed: false } : t
-          ),
-          {
-            id: nextId,
-            title: page.title,
-            url: page.url,
-            history: [page.url],
-            historyIndex: 0,
-            parentId,
-            readerMode: false,
-            lastEvaluatedAt: Date.now(),
-          },
-        ],
-      }));
-
-      recordPageTelemetry(
-        nextId,
-        activeWorkspace.id,
-        page.url,
-        rules,
-        settings,
-        disabledSites
-      );
-
-      setTimeout(() => {
-        omniboxInputRef.current?.focus();
-        omniboxInputRef.current?.select();
-      }, 30);
-    },
-    [
-      activeWorkspace.id,
-      disabledSites,
-      recordPageTelemetry,
-      rules,
-      settings,
-      updateWorkspace,
-    ]
-  );
+  const handleCreateTab = useCallback(() => {
+    const nextId = Date.now();
+    const page = resolveSimulatedPage('https://news.rustwire.dev/servo-webrender-2026');
+    updateWorkspace(activeWorkspace.id, (ws) => ({
+      ...ws,
+      activeTabId: nextId,
+      tabs: [
+        ...ws.tabs,
+        {
+          id: nextId,
+          title: page.title,
+          url: page.url,
+          history: [page.url],
+          historyIndex: 0,
+          readerMode: false,
+          lastEvaluatedAt: Date.now(),
+        },
+      ],
+    }));
+    recordTelemetry(nextId, activeWorkspace.id, page.url, rules, settings, disabledSites);
+    setTimeout(() => {
+      omniboxInputRef.current?.focus();
+      omniboxInputRef.current?.select();
+    }, 20);
+  }, [activeWorkspace.id, disabledSites, recordTelemetry, rules, settings, updateWorkspace]);
 
   const handleCloseTab = useCallback(
     (tabId: number) => {
@@ -330,13 +231,11 @@ export default function App() {
         const remaining = ws.tabs
           .filter((t) => t.id !== tabId)
           .map((t) => (t.parentId === tabId ? { ...t, parentId: undefined } : t));
-        const nextActive =
-          ws.activeTabId === tabId ? remaining[0].id : ws.activeTabId;
+        const nextActive = ws.activeTabId === tabId ? remaining[0].id : ws.activeTabId;
         const nextSplit =
           ws.splitTabId === tabId
             ? remaining.find((t) => t.id !== nextActive)?.id ?? null
             : ws.splitTabId;
-
         return {
           ...ws,
           tabs: remaining,
@@ -352,9 +251,7 @@ export default function App() {
     (tabId: number) => {
       updateWorkspace(activeWorkspace.id, (ws) => ({
         ...ws,
-        tabs: ws.tabs.map((t) =>
-          t.id === tabId ? { ...t, collapsed: !t.collapsed } : t
-        ),
+        tabs: ws.tabs.map((t) => (t.id === tabId ? { ...t, collapsed: !t.collapsed } : t)),
       }));
     },
     [activeWorkspace.id, updateWorkspace]
@@ -367,38 +264,20 @@ export default function App() {
         ...ws,
         tabs: ws.tabs.map((t) => {
           if (t.id !== tabId) return t;
-          const nextHistory = [
-            ...t.history.slice(0, t.historyIndex + 1),
-            page.url,
-          ];
+          const history = [...t.history.slice(0, t.historyIndex + 1), page.url];
           return {
             ...t,
             title: page.title,
             url: page.url,
-            history: nextHistory,
-            historyIndex: nextHistory.length - 1,
+            history,
+            historyIndex: history.length - 1,
             lastEvaluatedAt: Date.now(),
           };
         }),
       }));
-
-      recordPageTelemetry(
-        tabId,
-        activeWorkspace.id,
-        page.url,
-        rules,
-        settings,
-        disabledSites
-      );
+      recordTelemetry(tabId, activeWorkspace.id, page.url, rules, settings, disabledSites);
     },
-    [
-      activeWorkspace.id,
-      disabledSites,
-      recordPageTelemetry,
-      rules,
-      settings,
-      updateWorkspace,
-    ]
+    [activeWorkspace.id, disabledSites, recordTelemetry, rules, settings, updateWorkspace]
   );
 
   const handleHistoryStep = useCallback(
@@ -407,83 +286,34 @@ export default function App() {
       if (!tab) return;
       const nextIndex = tab.historyIndex + delta;
       if (nextIndex < 0 || nextIndex >= tab.history.length) return;
-      const targetUrl = tab.history[nextIndex];
-      const page = resolveSimulatedPage(targetUrl);
-
+      const page = resolveSimulatedPage(tab.history[nextIndex]);
       updateWorkspace(activeWorkspace.id, (ws) => ({
         ...ws,
         tabs: ws.tabs.map((t) =>
           t.id === tabId
-            ? {
-                ...t,
-                title: page.title,
-                url: page.url,
-                historyIndex: nextIndex,
-                lastEvaluatedAt: Date.now(),
-              }
+            ? { ...t, title: page.title, url: page.url, historyIndex: nextIndex }
             : t
         ),
       }));
-
-      recordPageTelemetry(
-        tabId,
-        activeWorkspace.id,
-        page.url,
-        rules,
-        settings,
-        disabledSites
-      );
+      recordTelemetry(tabId, activeWorkspace.id, page.url, rules, settings, disabledSites);
     },
-    [
-      activeWorkspace.id,
-      activeWorkspace.tabs,
-      disabledSites,
-      recordPageTelemetry,
-      rules,
-      settings,
-      updateWorkspace,
-    ]
+    [activeWorkspace.id, activeWorkspace.tabs, disabledSites, recordTelemetry, rules, settings, updateWorkspace]
   );
 
   const handleReloadTab = useCallback(
     (tabId: number) => {
       const tab = activeWorkspace.tabs.find((t) => t.id === tabId);
       if (!tab) return;
-      updateWorkspace(activeWorkspace.id, (ws) => ({
-        ...ws,
-        tabs: ws.tabs.map((t) =>
-          t.id === tabId ? { ...t, lastEvaluatedAt: Date.now() } : t
-        ),
-      }));
-      recordPageTelemetry(
-        tabId,
-        activeWorkspace.id,
-        tab.url,
-        rules,
-        settings,
-        disabledSites
-      );
-      showToast(`Reloaded ${extractDomain(tab.url)} through Servo ResourceManager.`);
+      recordTelemetry(tabId, activeWorkspace.id, tab.url, rules, settings, disabledSites);
     },
-    [
-      activeWorkspace.id,
-      activeWorkspace.tabs,
-      disabledSites,
-      recordPageTelemetry,
-      rules,
-      settings,
-      showToast,
-      updateWorkspace,
-    ]
+    [activeWorkspace.id, activeWorkspace.tabs, disabledSites, recordTelemetry, rules, settings]
   );
 
   const handleToggleReaderMode = useCallback(
     (tabId: number) => {
       updateWorkspace(activeWorkspace.id, (ws) => ({
         ...ws,
-        tabs: ws.tabs.map((t) =>
-          t.id === tabId ? { ...t, readerMode: !t.readerMode } : t
-        ),
+        tabs: ws.tabs.map((t) => (t.id === tabId ? { ...t, readerMode: !t.readerMode } : t)),
       }));
     },
     [activeWorkspace.id, updateWorkspace]
@@ -491,26 +321,21 @@ export default function App() {
 
   const handleToggleSplitScreen = useCallback(() => {
     updateWorkspace(activeWorkspace.id, (ws) => {
-      if (ws.splitTabId !== null) {
-        return { ...ws, splitTabId: null };
-      }
-      const candidate = ws.tabs.find((t) => t.id !== ws.activeTabId);
-      if (candidate) {
-        return { ...ws, splitTabId: candidate.id };
-      }
-      // If only 1 tab exists, spawn Servo docs as the right split pane
-      const newTabId = Date.now();
-      const docPage = resolveSimulatedPage('https://docs.servo.org/architecture');
+      if (ws.splitTabId !== null) return { ...ws, splitTabId: null };
+      const other = ws.tabs.find((t) => t.id !== ws.activeTabId);
+      if (other) return { ...ws, splitTabId: other.id };
+      const newId = Date.now();
+      const page = resolveSimulatedPage('https://docs.servo.org/architecture');
       return {
         ...ws,
-        splitTabId: newTabId,
+        splitTabId: newId,
         tabs: [
           ...ws.tabs,
           {
-            id: newTabId,
-            title: docPage.title,
-            url: docPage.url,
-            history: [docPage.url],
+            id: newId,
+            title: page.title,
+            url: page.url,
+            history: [page.url],
             historyIndex: 0,
             readerMode: false,
             lastEvaluatedAt: Date.now(),
@@ -520,57 +345,13 @@ export default function App() {
     });
   }, [activeWorkspace.id, updateWorkspace]);
 
-  const handleUpdateSplitRatio = useCallback(
-    (ratio: number) => {
-      updateWorkspace(activeWorkspace.id, (ws) => ({
-        ...ws,
-        splitRatio: ratio,
-      }));
-    },
-    [activeWorkspace.id, updateWorkspace]
-  );
-
-  // Privacy Shield mutations (mirrored in redb)
   const handleToggleGlobalShield = useCallback(
     (enabled: boolean) => {
-      const nextSettings = { ...settings, globalEnabled: enabled };
-      setSettings(nextSettings);
-      recordPageTelemetry(
-        activeTab.id,
-        activeWorkspace.id,
-        activeTab.url,
-        rules,
-        nextSettings,
-        disabledSites
-      );
-      showToast(
-        enabled
-          ? 'Global Privacy Shield enabled.'
-          : 'Global Privacy Shield disabled across all tabs.'
-      );
+      const next = { ...settings, globalEnabled: enabled };
+      setSettings(next);
+      recordTelemetry(activeTab.id, activeWorkspace.id, activeTab.url, rules, next, disabledSites);
     },
-    [
-      activeTab.id,
-      activeTab.url,
-      activeWorkspace.id,
-      disabledSites,
-      recordPageTelemetry,
-      rules,
-      settings,
-      showToast,
-    ]
-  );
-
-  const handleToggleCosmeticShield = useCallback(
-    (enabled: boolean) => {
-      setSettings((prev) => ({ ...prev, cosmeticEnabled: enabled }));
-      showToast(
-        enabled
-          ? 'Stylo cosmetic ad-container hiding enabled.'
-          : 'Stylo cosmetic filtering paused — ad placeholders visible.'
-      );
-    },
-    [showToast]
+    [activeTab.id, activeTab.url, activeWorkspace.id, disabledSites, recordTelemetry, rules, settings]
   );
 
   const handleToggleSiteShield = useCallback(
@@ -579,228 +360,88 @@ export default function App() {
       const nextDisabled = enabled
         ? disabledSites.filter((d) => d !== normalized)
         : Array.from(new Set([...disabledSites, normalized]));
-
       setDisabledSites(nextDisabled);
-      recordPageTelemetry(
-        activeTab.id,
-        activeWorkspace.id,
-        activeTab.url,
-        rules,
-        settings,
-        nextDisabled
-      );
-      showToast(
-        enabled
-          ? `Privacy Shield re-enabled for ${normalized}.`
-          : `Privacy Shield paused for ${normalized} (saved to redb).`
-      );
+      recordTelemetry(activeTab.id, activeWorkspace.id, activeTab.url, rules, settings, nextDisabled);
     },
-    [
-      activeTab.id,
-      activeTab.url,
-      activeWorkspace.id,
-      disabledSites,
-      recordPageTelemetry,
-      rules,
-      settings,
-      showToast,
-    ]
+    [activeTab.id, activeTab.url, activeWorkspace.id, disabledSites, recordTelemetry, rules, settings]
   );
 
   const handleAddRule = useCallback(
     (raw: string) => {
-      const newRule: FilterRule = {
-        id: `custom-${Date.now()}`,
-        raw,
-        listName: 'Custom',
-        enabled: true,
-        kind: classifyRuleKind(raw),
-      };
-      const nextRules = [newRule, ...rules];
+      const nextRules: FilterRule[] = [
+        {
+          id: `custom-${Date.now()}`,
+          raw,
+          listName: 'Custom',
+          enabled: true,
+          kind: classifyRuleKind(raw),
+        },
+        ...rules,
+      ];
       setRules(nextRules);
-      recordPageTelemetry(
-        activeTab.id,
-        activeWorkspace.id,
-        activeTab.url,
-        nextRules,
-        settings,
-        disabledSites
-      );
-      showToast(`Added custom ${newRule.kind} rule: ${raw}`);
+      recordTelemetry(activeTab.id, activeWorkspace.id, activeTab.url, nextRules, settings, disabledSites);
     },
-    [
-      activeTab.id,
-      activeTab.url,
-      activeWorkspace.id,
-      disabledSites,
-      recordPageTelemetry,
-      rules,
-      settings,
-      showToast,
-    ]
+    [activeTab.id, activeTab.url, activeWorkspace.id, disabledSites, recordTelemetry, rules, settings]
   );
 
-  const handleToggleRule = useCallback((ruleId: string) => {
-    setRules((prev) =>
-      prev.map((r) => (r.id === ruleId ? { ...r, enabled: !r.enabled } : r))
-    );
-  }, []);
-
-  const handleDeleteRule = useCallback(
-    (ruleId: string) => {
-      setRules((prev) => prev.filter((r) => r.id !== ruleId));
-      showToast('Removed filter rule.');
-    },
-    [showToast]
-  );
-
-  const handleRefreshLists = useCallback(() => {
-    setSettings((prev) => ({
-      ...prev,
-      lastFilterSync: `Synced ${formatNowTime()}`,
-    }));
-    showToast('Refreshed EasyList and EasyPrivacy filter definitions.');
-  }, [showToast]);
-
-  const handleEmitTestEvent = useCallback(
-    (ev: Omit<BlockedEvent, 'id' | 'timestamp'>) => {
-      setTelemetry((prev) =>
-        [
-          {
-            ...ev,
-            id: `lab-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            timestamp: formatNowTime(),
-          },
-          ...prev,
-        ].slice(0, 180)
-      );
-      showToast(
-        ev.action === 'blocked'
-          ? `Blocked event emitted for ${extractDomain(ev.requestUrl)}.`
-          : `Allowed event recorded for ${extractDomain(ev.requestUrl)}.`
-      );
-    },
-    [showToast]
-  );
-
-  const handleClearWorkspaceCookies = useCallback(
-    (workspaceId: string) => {
-      updateWorkspace(workspaceId, (ws) => ({ ...ws, cookies: [] }));
-      showToast('Cleared isolated workspace CookieJar.');
-    },
-    [showToast, updateWorkspace]
-  );
-
-  const handleResetDefaults = useCallback(() => {
-    setRules(DEFAULT_FILTER_RULES);
-    setDisabledSites([]);
-    setSettings(DEFAULT_SETTINGS);
-    setWorkspaces(INITIAL_WORKSPACES);
-    setActiveWorkspaceId('ws-dev');
-    setRoadmap(INITIAL_ROADMAP);
-    showToast('Restored default EasyList rules, workspaces, and redb tables.');
-  }, [showToast]);
-
-  const handleToggleMilestone = useCallback((id: string) => {
-    setRoadmap((prev) =>
-      prev.map((m) => (m.id === id ? { ...m, completed: !m.completed } : m))
-    );
-  }, []);
-
-  // Global keyboard shortcuts (Ctrl+K / Cmd+K, Alt+L, Alt+N, Alt+S)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCommandOpen((open) => !open);
-        return;
-      }
-      if (e.altKey && e.key.toLowerCase() === 'l') {
-        e.preventDefault();
-        setView('browser');
-        setTimeout(() => {
-          omniboxInputRef.current?.focus();
-          omniboxInputRef.current?.select();
-        }, 20);
-        return;
-      }
-      if (e.altKey && e.key.toLowerCase() === 'n') {
-        e.preventDefault();
-        setView('browser');
-        handleCreateTab();
-        return;
-      }
-      if (e.altKey && e.key.toLowerCase() === 's') {
-        e.preventDefault();
-        setView('browser');
-        handleToggleSplitScreen();
       }
     };
-
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleCreateTab, handleToggleSplitScreen]);
+  }, []);
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-[#0C0E12] text-[#F1F4F9]">
-      {/* Strict 3-Zone Top Studio Header */}
-      <header className="flex h-13 shrink-0 items-center justify-between gap-8 border-b border-[#252A36] bg-[#14171E] px-5">
-        {/* Zone 1: Single-element Brand Wordmark */}
+      {/* 3-Zone Header */}
+      <header className="flex h-11 shrink-0 items-center justify-between gap-8 border-b border-[#252A36] bg-[#14171E] px-4">
         <button
           type="button"
           onClick={() => setView('browser')}
-          className="text-base font-semibold tracking-tight text-[#F1F4F9] hover:text-[#D95D39] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="text-sm font-semibold tracking-tight text-[#F1F4F9] hover:text-[#D95D39] whitespace-nowrap shrink-0 cursor-pointer"
         >
           RustEdge
         </button>
 
-        {/* Zone 2: Clean Single-Line Mode Navigation */}
         <nav className="flex items-center gap-6 text-xs font-medium">
           {(
             [
               { id: 'browser', label: 'Browser' },
               { id: 'shield-lab', label: 'Shield Lab' },
-              { id: 'rust-workspace', label: 'Rust Workspace' },
+              { id: 'rust-workspace', label: 'Rust Crate' },
             ] as const
-          ).map((navItem) => {
-            const active = view === navItem.id;
+          ).map((item) => {
+            const active = view === item.id;
             return (
               <button
-                key={navItem.id}
+                key={item.id}
                 type="button"
-                onClick={() => setView(navItem.id)}
-                className={`relative py-3.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  active
-                    ? 'text-[#F1F4F9]'
-                    : 'text-[#98A2B3] hover:text-[#F1F4F9]'
+                onClick={() => setView(item.id)}
+                className={`relative py-3 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  active ? 'text-[#F1F4F9]' : 'text-[#98A2B3] hover:text-[#F1F4F9]'
                 }`}
               >
-                <span>{navItem.label}</span>
-                {active && (
-                  <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[#D95D39]" />
-                )}
+                {item.label}
+                {active && <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[#D95D39]" />}
               </button>
             );
           })}
         </nav>
 
-        {/* Zone 3: Single Primary Action */}
-        <div className="flex items-center shrink-0">
-          <button
-            type="button"
-            onClick={() => setCommandOpen(true)}
-            className="flex items-center gap-2 rounded-md border border-[#252A36] bg-[#1A1E28] px-3 py-1.5 text-xs font-medium text-[#F1F4F9] hover:border-[#D95D39] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Command className="h-3.5 w-3.5 text-[#D95D39]" />
-            <span>Commands</span>
-            <span className="hidden sm:inline font-mono text-[11px] text-[#667085]">
-              Ctrl+K
-            </span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setCommandOpen(true)}
+          className="flex items-center gap-1.5 rounded border border-[#252A36] bg-[#1A1E28] px-2.5 py-1 text-xs text-[#98A2B3] hover:border-[#D95D39] hover:text-[#F1F4F9] whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <Command className="h-3 w-3 text-[#D95D39]" />
+          <span className="font-mono text-[11px]">Ctrl+K</span>
+        </button>
       </header>
 
-      {/* Main Active Studio View */}
       {view === 'browser' && (
         <BrowserWorkspace
           workspaces={workspaces}
@@ -811,7 +452,7 @@ export default function App() {
           disabledSites={disabledSites}
           omniboxInputRef={omniboxInputRef}
           onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
-          onSelectWorkspace={handleSelectWorkspace}
+          onSelectWorkspace={setActiveWorkspaceId}
           onCreateWorkspace={handleCreateWorkspace}
           onSelectTab={handleSelectTab}
           onCreateTab={handleCreateTab}
@@ -822,12 +463,15 @@ export default function App() {
           onReloadTab={handleReloadTab}
           onToggleReaderMode={handleToggleReaderMode}
           onToggleSplitScreen={handleToggleSplitScreen}
-          onUpdateSplitRatio={handleUpdateSplitRatio}
+          onUpdateSplitRatio={(ratio) =>
+            updateWorkspace(activeWorkspace.id, (ws) => ({ ...ws, splitRatio: ratio }))
+          }
           onToggleGlobalShield={handleToggleGlobalShield}
-          onToggleCosmeticShield={handleToggleCosmeticShield}
+          onToggleCosmeticShield={(enabled) =>
+            setSettings((prev) => ({ ...prev, cosmeticEnabled: enabled }))
+          }
           onToggleSiteShield={handleToggleSiteShield}
           onOpenShieldLab={() => setView('shield-lab')}
-          onToast={showToast}
         />
       )}
 
@@ -837,30 +481,22 @@ export default function App() {
           settings={settings}
           disabledSites={disabledSites}
           telemetry={telemetry}
-          workspaces={workspaces}
           onAddRule={handleAddRule}
-          onToggleRule={handleToggleRule}
-          onDeleteRule={handleDeleteRule}
-          onRefreshLists={handleRefreshLists}
+          onToggleRule={(id) =>
+            setRules((prev) => prev.map((r) => (r.id === id ? { ...r, enabled: !r.enabled } : r)))
+          }
+          onDeleteRule={(id) => setRules((prev) => prev.filter((r) => r.id !== id))}
           onToggleGlobal={handleToggleGlobalShield}
-          onToggleCosmetic={handleToggleCosmeticShield}
+          onToggleCosmetic={(enabled) =>
+            setSettings((prev) => ({ ...prev, cosmeticEnabled: enabled }))
+          }
           onToggleSite={handleToggleSiteShield}
           onClearTelemetry={() => setTelemetry([])}
-          onEmitTestEvent={handleEmitTestEvent}
-          onClearWorkspaceCookies={handleClearWorkspaceCookies}
-          onResetDefaults={handleResetDefaults}
         />
       )}
 
-      {view === 'rust-workspace' && (
-        <RustWorkspaceView
-          roadmap={roadmap}
-          onToggleMilestone={handleToggleMilestone}
-          onToast={showToast}
-        />
-      )}
+      {view === 'rust-workspace' && <RustWorkspaceView />}
 
-      {/* Keyboard-Driven Command Palette */}
       <CommandPalette
         open={commandOpen}
         workspaces={workspaces}
@@ -870,9 +506,9 @@ export default function App() {
         disabledSites={disabledSites}
         onClose={() => setCommandOpen(false)}
         onSwitchView={setView}
-        onSelectWorkspace={handleSelectWorkspace}
+        onSelectWorkspace={setActiveWorkspaceId}
         onJumpToTab={handleJumpToTab}
-        onCreateTab={() => handleCreateTab()}
+        onCreateTab={handleCreateTab}
         onNavigateActive={(url) => handleNavigateTab(activeTab.id, url)}
         onToggleSplitScreen={handleToggleSplitScreen}
         onToggleReaderMode={() => handleToggleReaderMode(activeTab.id)}
@@ -881,16 +517,6 @@ export default function App() {
           handleToggleSiteShield(activeDomain, disabledSites.includes(activeDomain))
         }
       />
-
-      {/* Action Completion Toast */}
-      {toastMessage && (
-        <div
-          role="status"
-          className="fixed bottom-4 right-4 z-50 rounded-md border border-[#32394A] bg-[#1A1E28] px-4 py-2.5 text-xs text-[#F1F4F9] shadow-xl shadow-black/50"
-        >
-          {toastMessage}
-        </div>
-      )}
     </div>
   );
 }
