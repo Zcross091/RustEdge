@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --color-canvas: #0C0E12;
+  --color-viewport: #101319;
+  --color-surface: #14171E;
+  --color-elevated: #1A1E28;
+  --color-hover: #212633;
+  --color-hairline: #252A36;
+  --color-hairline-strong: #32394A;
+
+  --color-copper: #D95D39;
+  --color-copper-hover: #E56C48;
+  --color-shield-active: #16A34A;
+  --color-shield-paused: #D97706;
+  --color-blocked: #DC2626;
+
+  --color-ink-primary: #F1F4F9;
+  --color-ink-secondary: #98A2B3;
+  --color-ink-muted: #667085;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    background-color: #0C0E12;
+    color: #F1F4F9;
+    font-family: var(--font-sans);
+    letter-spacing: 0.005em;
+  }
+
+  * {
+    border-color: #252A36;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+/* Subtle precision scrollbars matching dark graphite surfaces */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #252A36;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #384152;
+}
