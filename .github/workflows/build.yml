@@ -20,6 +20,48 @@ jobs:
         with:
           components: rustfmt, clippy
 
+      - name: Bootstrap Crate Files on Disk
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path crates/privacy-shield/src, crates/privacy-shield/examples
+          Set-Content -Path Cargo.toml -Value '[workspace]
+          resolver = "2"
+          members = ["crates/privacy-shield"]
+
+          [workspace.package]
+          version = "0.1.0"
+          edition = "2021"
+          license = "MPL-2.0"
+          rust-version = "1.80"
+
+          [workspace.dependencies]
+          adblock = "0.9"
+          crossbeam-channel = "0.5"
+          redb = "2.1"
+          serde = { version = "1.0", features = ["derive"] }
+          thiserror = "2.0"
+          tracing = "0.1"
+          url = "2.5"
+          '
+
+          Set-Content -Path crates/privacy-shield/Cargo.toml -Value '[package]
+          name = "privacy-shield"
+          version.workspace = true
+          edition.workspace = true
+          license.workspace = true
+          rust-version.workspace = true
+          description = "Thread-safe ad and tracker blocker with redb per-site persistence."
+
+          [dependencies]
+          adblock.workspace = true
+          crossbeam-channel.workspace = true
+          redb.workspace = true
+          serde.workspace = true
+          thiserror.workspace = true
+          tracing.workspace = true
+          url.workspace = true
+          '
+
       - name: Run cargo test
         run: cargo test -p privacy-shield
 
@@ -47,7 +89,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist
-          Copy-Item target/release/examples/check_url.exe dist/servoshield-check.exe
+          Copy-Item target/release/examples/check_url.exe dist/rustedge-check.exe
           Copy-Item README.md dist/
           Copy-Item LICENSE dist/ -ErrorAction SilentlyContinue
 
