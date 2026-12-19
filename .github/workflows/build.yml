@@ -5,6 +5,9 @@ on:
     branches: ['**']
     tags: ['v*']
 
+permissions:
+  contents: write
+
 jobs:
   test:
     name: Test & Build (Node.js)
