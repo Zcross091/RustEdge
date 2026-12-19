@@ -2,96 +2,55 @@ name: Build and Release
 
 on:
   push:
-    branches:
-      - '**'
-    tags:
-      - 'v*'
+    branches: ['**']
+    tags: ['v*']
 
 jobs:
   test:
-    name: Test Crate (Windows / Linux / macOS)
+    name: Test & Build (Node.js)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          components: rustfmt, clippy
+          node-version: '20'
+          cache: 'npm'
 
-      - name: Bootstrap Crate Files on Disk
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path crates/privacy-shield/src, crates/privacy-shield/examples
-          Set-Content -Path Cargo.toml -Value '[workspace]
-          resolver = "2"
-          members = ["crates/privacy-shield"]
+      - name: Install dependencies
+        run: npm ci
 
-          [workspace.package]
-          version = "0.1.0"
-          edition = "2021"
-          license = "MPL-2.0"
-          rust-version = "1.80"
+      - name: Run type check (lint)
+        run: npm run lint
 
-          [workspace.dependencies]
-          adblock = "0.9"
-          crossbeam-channel = "0.5"
-          redb = "2.1"
-          serde = { version = "1.0", features = ["derive"] }
-          thiserror = "2.0"
-          tracing = "0.1"
-          url = "2.5"
-          '
+      - name: Build production app
+        run: npm run build
 
-          Set-Content -Path crates/privacy-shield/Cargo.toml -Value '[package]
-          name = "privacy-shield"
-          version.workspace = true
-          edition.workspace = true
-          license.workspace = true
-          rust-version.workspace = true
-          description = "Thread-safe ad and tracker blocker with redb per-site persistence."
-
-          [dependencies]
-          adblock.workspace = true
-          crossbeam-channel.workspace = true
-          redb.workspace = true
-          serde.workspace = true
-          thiserror.workspace = true
-          tracing.workspace = true
-          url.workspace = true
-          '
-
-      - name: Run cargo test
-        run: cargo test -p privacy-shield
-
-      - name: Run cargo clippy
-        run: cargo clippy -p privacy-shield --all-targets -- --deny warnings
-
-  release-windows:
-    name: Build & Release Windows App
+  release-web:
+    name: Build & Release Web App
     needs: test
     if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          target: x86_64-pc-windows-msvc
+          node-version: '20'
+          cache: 'npm'
 
-      - name: Build release binary
-        run: cargo build --release -p privacy-shield --example check_url
+      - name: Install dependencies
+        run: npm ci
 
-      - name: Package artifacts
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path dist
-          Copy-Item target/release/examples/check_url.exe dist/rustedge-check.exe
-          Copy-Item README.md dist/
-          Copy-Item LICENSE dist/ -ErrorAction SilentlyContinue
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build production app
+        run: npm run build
 
       - name: Create GitHub Release & Upload Asset
         uses: softprops/action-gh-release@v1
