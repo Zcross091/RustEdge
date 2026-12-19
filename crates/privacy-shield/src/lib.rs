@@ -3,9 +3,6 @@
 //! Designed for embedding into Servo's `net` resource loader or any Rust HTTP client,
 //! with lock-free blocked-event telemetry over `crossbeam-channel`.
 
-#![allow(clippy::result_large_err)]
-#![allow(clippy::arc_with_non_send_sync)]
-
 use adblock::lists::{FilterSet, ParseOptions};
 use adblock::request::Request;
 use adblock::Engine;
@@ -25,19 +22,55 @@ const GLOBAL_ENABLED_KEY: &str = "global_enabled";
 #[derive(Debug, Error)]
 pub enum ShieldError {
     #[error("Storage error: {0}")]
-    Storage(#[from] redb::Error),
+    Storage(Box<redb::Error>),
     #[error("Storage IO error: {0}")]
-    StorageIo(#[from] redb::StorageError),
+    StorageIo(Box<redb::StorageError>),
     #[error("Database open error: {0}")]
-    Database(#[from] redb::DatabaseError),
+    Database(Box<redb::DatabaseError>),
     #[error("Transaction error: {0}")]
-    Transaction(#[from] redb::TransactionError),
+    Transaction(Box<redb::TransactionError>),
     #[error("Table error: {0}")]
-    Table(#[from] redb::TableError),
+    Table(Box<redb::TableError>),
     #[error("Commit error: {0}")]
-    Commit(#[from] redb::CommitError),
+    Commit(Box<redb::CommitError>),
     #[error("Invalid URL: {0}")]
     InvalidUrl(#[from] url::ParseError),
+}
+
+impl From<redb::Error> for ShieldError {
+    fn from(err: redb::Error) -> Self {
+        Self::Storage(Box::new(err))
+    }
+}
+
+impl From<redb::StorageError> for ShieldError {
+    fn from(err: redb::StorageError) -> Self {
+        Self::StorageIo(Box::new(err))
+    }
+}
+
+impl From<redb::DatabaseError> for ShieldError {
+    fn from(err: redb::DatabaseError) -> Self {
+        Self::Database(Box::new(err))
+    }
+}
+
+impl From<redb::TransactionError> for ShieldError {
+    fn from(err: redb::TransactionError) -> Self {
+        Self::Transaction(Box::new(err))
+    }
+}
+
+impl From<redb::TableError> for ShieldError {
+    fn from(err: redb::TableError) -> Self {
+        Self::Table(Box::new(err))
+    }
+}
+
+impl From<redb::CommitError> for ShieldError {
+    fn from(err: redb::CommitError) -> Self {
+        Self::Commit(Box::new(err))
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -77,9 +110,12 @@ impl PrivacyShield {
         let engine = Engine::new_with_filter_set(filter_set);
         let (telemetry_tx, telemetry_rx) = unbounded();
 
+        #[allow(clippy::arc_with_non_send_sync)]
+        let engine = Arc::new(RwLock::new(engine));
+
         Ok((
             Self {
-                engine: Arc::new(RwLock::new(engine)),
+                engine,
                 state: Arc::new(RwLock::new(ShieldState {
                     global_enabled,
                     disabled_domains,
@@ -119,27 +155,22 @@ impl PrivacyShield {
     }
 
     pub fn set_global_enabled(&self, enabled: bool) -> Result<(), ShieldError> {
-        if let Ok(mut state) = self.state.write() {
-            state.global_enabled = enabled;
-        }
+        // Persist first so in-memory state never diverges if the DB write fails.
         let write_txn = self.db.begin_write()?;
         {
             let mut table = write_txn.open_table(SETTINGS_TABLE)?;
             table.insert(GLOBAL_ENABLED_KEY, enabled)?;
         }
         write_txn.commit()?;
+        if let Ok(mut state) = self.state.write() {
+            state.global_enabled = enabled;
+        }
         Ok(())
     }
 
     pub fn set_site_enabled(&self, domain: &str, enabled: bool) -> Result<(), ShieldError> {
         let normalized = domain.to_lowercase();
-        if let Ok(mut state) = self.state.write() {
-            if enabled {
-                state.disabled_domains.remove(&normalized);
-            } else {
-                state.disabled_domains.insert(normalized.clone());
-            }
-        }
+        // Persist first so in-memory state never diverges if the DB write fails.
         let write_txn = self.db.begin_write()?;
         {
             let mut table = write_txn.open_table(DISABLED_SITES_TABLE)?;
@@ -150,6 +181,13 @@ impl PrivacyShield {
             }
         }
         write_txn.commit()?;
+        if let Ok(mut state) = self.state.write() {
+            if enabled {
+                state.disabled_domains.remove(&normalized);
+            } else {
+                state.disabled_domains.insert(normalized);
+            }
+        }
         Ok(())
     }
 
@@ -270,7 +308,9 @@ pub fn normalize_url_input(input: &str) -> String {
     if trimmed.contains('.') && !trimmed.contains(' ') {
         return format!("https://{}", trimmed);
     }
-    format!("https://search.rustedge.local/?q={}", trimmed)
+    Url::parse_with_params("https://search.rustedge.local/", &[("q", trimmed)])
+        .map(|u| u.to_string())
+        .unwrap_or_else(|_| "https://search.rustedge.local/".to_string())
 }
 
 /// Classify a raw filter rule as `network` or `cosmetic`.
@@ -363,6 +403,10 @@ mod tests {
         assert_eq!(
             normalize_url_input(""),
             "https://docs.servo.org/architecture"
+        );
+        assert_eq!(
+            normalize_url_input("rust browser & servo"),
+            "https://search.rustedge.local/?q=rust+browser+%26+servo"
         );
     }
 

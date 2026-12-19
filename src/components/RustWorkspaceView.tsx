@@ -41,20 +41,21 @@ export const RustWorkspaceView: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto bg-[#0C0E12]">
+    <div className="flex-1 overflow-y-auto bg-[#242424] p-1.5">
+      <div className="min-h-full rounded-[10px] border border-[#3A3A3A] bg-[#191919]">
       <div className="mx-auto max-w-5xl px-6 py-7 space-y-4">
         {/* Top Bar: File Tabs + Actions */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1 rounded-md border border-[#252A36] bg-[#14171E] p-1">
+          <div className="flex flex-wrap items-center gap-1 rounded-lg border border-[#3A3A3A] bg-[#2B2B2B] p-1">
             {RUST_WORKSPACE_FILES.map((file) => (
               <button
                 key={file.path}
                 type="button"
                 onClick={() => setSelectedPath(file.path)}
-                className={`rounded px-2.5 py-1 font-mono text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`rounded-md px-2.5 py-1 font-mono text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   file.path === selectedFile.path
-                    ? 'bg-[#1A1E28] text-[#F1F4F9]'
-                    : 'text-[#98A2B3] hover:text-[#F1F4F9]'
+                    ? 'bg-[#383838] text-white'
+                    : 'text-[#C5C5C5] hover:text-white'
                 }`}
               >
                 {file.path}
@@ -66,7 +67,7 @@ export const RustWorkspaceView: React.FC = () => {
             <button
               type="button"
               onClick={() => setTestResults(runPrivacyShieldUnitTests())}
-              className="flex items-center gap-1.5 rounded-md bg-[#D95D39] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#E56C48] whitespace-nowrap shrink-0 cursor-pointer"
+              className="flex items-center gap-1.5 rounded-md bg-[#0078D4] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1084DD] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Play className="h-3.5 w-3.5" />
               <span>Run Tests</span>
@@ -74,15 +75,15 @@ export const RustWorkspaceView: React.FC = () => {
             <button
               type="button"
               onClick={handleCopy}
-              className="flex items-center gap-1.5 rounded-md border border-[#252A36] bg-[#14171E] px-3 py-1.5 text-xs text-[#F1F4F9] hover:border-[#3A4256] whitespace-nowrap shrink-0 cursor-pointer"
+              className="flex items-center gap-1.5 rounded-md border border-[#3A3A3A] bg-[#2B2B2B] px-3 py-1.5 text-xs text-white hover:bg-[#383838] whitespace-nowrap shrink-0 cursor-pointer"
             >
-              {copied ? <Check className="h-3.5 w-3.5 text-[#16A34A]" /> : <Copy className="h-3.5 w-3.5" />}
+              {copied ? <Check className="h-3.5 w-3.5 text-[#3CCB7F]" /> : <Copy className="h-3.5 w-3.5" />}
               <span>{copied ? 'Copied' : 'Copy'}</span>
             </button>
             <button
               type="button"
               onClick={handleDownload}
-              className="flex items-center gap-1.5 rounded-md border border-[#252A36] bg-[#14171E] px-3 py-1.5 text-xs text-[#F1F4F9] hover:border-[#3A4256] whitespace-nowrap shrink-0 cursor-pointer"
+              className="flex items-center gap-1.5 rounded-md border border-[#3A3A3A] bg-[#2B2B2B] px-3 py-1.5 text-xs text-white hover:bg-[#383838] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" />
               <span>Download</span>
@@ -92,18 +93,18 @@ export const RustWorkspaceView: React.FC = () => {
 
         {/* Inline Test Output */}
         {testResults && (
-          <div className="rounded-lg border border-[#252A36] bg-[#14171E] px-4 py-3 font-mono text-xs divide-y divide-[#1E232E]">
+          <div className="rounded-xl border border-[#3A3A3A] bg-[#2B2B2B] px-4 py-3 font-mono text-xs divide-y divide-white/6">
             {testResults.map((res) => (
               <div key={res.name} className="flex items-center justify-between gap-3 py-1.5">
-                <span className="flex items-center gap-2 min-w-0 text-[#F1F4F9] truncate">
+                <span className="flex items-center gap-2 min-w-0 text-white truncate">
                   {res.passed ? (
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#16A34A]" />
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#3CCB7F]" />
                   ) : (
-                    <XCircle className="h-3.5 w-3.5 shrink-0 text-[#DC2626]" />
+                    <XCircle className="h-3.5 w-3.5 shrink-0 text-[#FF99A4]" />
                   )}
                   <span className="truncate">{res.name}</span>
                 </span>
-                <span className="text-[#667085] tabular-nums shrink-0">
+                <span className="text-[#8E8E8E] tabular-nums shrink-0">
                   {res.passed ? 'ok' : 'fail'} · {res.durationMs.toFixed(2)}ms
                 </span>
               </div>
@@ -112,20 +113,21 @@ export const RustWorkspaceView: React.FC = () => {
         )}
 
         {/* Source Viewer */}
-        <div className="overflow-auto rounded-lg border border-[#252A36] bg-[#101319] p-4 font-mono text-xs leading-6 max-h-[calc(100vh-11rem)]">
+        <div className="overflow-auto rounded-xl border border-[#3A3A3A] bg-[#1B1B1B] p-4 font-mono text-xs leading-6 max-h-[calc(100vh-11rem)]">
           <table className="w-full border-collapse">
             <tbody>
               {lines.map((line, idx) => (
                 <tr key={idx}>
-                  <td className="w-9 select-none pr-4 text-right text-[#4B5565] tabular-nums align-top">
+                  <td className="w-9 select-none pr-4 text-right text-[#6E6E6E] tabular-nums align-top">
                     {idx + 1}
                   </td>
-                  <td className="whitespace-pre text-[#D0D6E0]">{line || ' '}</td>
+                  <td className="whitespace-pre text-[#E0E0E0]">{line || ' '}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+      </div>
       </div>
     </div>
   );

@@ -73,7 +73,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         group: 'Actions',
         label: 'New Tab in Current Workspace',
         detail: `${activeWorkspace.name} workspace`,
-        icon: <Plus className="h-3.5 w-3.5 text-[#D95D39]" />,
+        icon: <Plus className="h-3.5 w-3.5 text-[#4CC2FF]" />,
         run: () => {
           onSwitchView('browser');
           onCreateTab();
@@ -110,7 +110,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           ? `Pause Privacy Shield on ${activeDomain}`
           : `Re-enable Privacy Shield on ${activeDomain}`,
         detail: 'Updates redb disabled_sites table',
-        icon: <Shield className="h-3.5 w-3.5 text-[#16A34A]" />,
+        icon: <Shield className="h-3.5 w-3.5 text-[#3CCB7F]" />,
         run: onToggleSiteShield,
       },
       {
@@ -120,7 +120,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           ? 'Disable Global Privacy Shield'
           : 'Enable Global Privacy Shield',
         detail: 'Master adblock-rust switch',
-        icon: <Shield className="h-3.5 w-3.5 text-[#D97706]" />,
+        icon: <Shield className="h-3.5 w-3.5 text-[#FCE100]" />,
         run: onToggleGlobalShield,
       },
       {
@@ -136,7 +136,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         group: 'Actions',
         label: 'Switch to Shield Lab',
         detail: 'Rule tester, filter rules & redb store',
-        icon: <Shield className="h-3.5 w-3.5 text-[#D95D39]" />,
+        icon: <Shield className="h-3.5 w-3.5 text-[#4CC2FF]" />,
         run: () => onSwitchView('shield-lab'),
       },
       {
@@ -144,7 +144,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         group: 'Actions',
         label: 'Switch to Release Crate',
         detail: 'README, privacy-shield crate, example & tests',
-        icon: <Code2 className="h-3.5 w-3.5 text-[#D95D39]" />,
+        icon: <Code2 className="h-3.5 w-3.5 text-[#4CC2FF]" />,
         run: () => onSwitchView('rust-workspace'),
       },
     ];
@@ -276,31 +276,31 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         aria-label="Command Palette"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
-        className="w-full max-w-xl overflow-hidden rounded-lg border border-[#32394A] bg-[#14171E] shadow-2xl shadow-black/70"
+        className="w-full max-w-xl overflow-hidden rounded-xl border border-[#3A3A3A] bg-[#2B2B2B] shadow-2xl shadow-black/75"
       >
-        <div className="flex items-center gap-2.5 border-b border-[#252A36] px-4 py-3">
-          <Search className="h-4 w-4 shrink-0 text-[#667085]" />
+        <div className="flex items-center gap-2.5 border-b border-white/8 px-4 py-3">
+          <Search className="h-4 w-4 shrink-0 text-[#4CC2FF]" />
           <input
             ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Jump to tab, workspace, shield toggle, or studio view..."
-            className="flex-1 bg-transparent text-sm text-[#F1F4F9] placeholder-[#667085] focus:outline-none"
+            placeholder="Jump to tab, workspace, shield toggle, or view..."
+            className="flex-1 bg-transparent text-sm text-white placeholder-[#8E8E8E] focus:outline-none"
           />
           <button
             type="button"
             onClick={onClose}
             aria-label="Close Command Palette"
-            className="rounded p-1 text-[#667085] hover:bg-[#212633] hover:text-[#F1F4F9] cursor-pointer"
+            className="rounded-full p-1 text-[#8E8E8E] hover:bg-white/10 hover:text-white cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="max-h-[360px] overflow-y-auto py-2">
+        <div className="max-h-[360px] overflow-y-auto py-1.5">
           {filtered.length === 0 ? (
-            <div className="px-4 py-8 text-center text-xs text-[#667085]">
+            <div className="px-4 py-8 text-center text-xs text-[#8E8E8E]">
               No matching commands or tabs for &ldquo;{query}&rdquo;.
             </div>
           ) : (
@@ -316,17 +316,17 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     onClose();
                   }}
                   className={`flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors cursor-pointer ${
-                    selected ? 'bg-[#1A1E28] text-[#F1F4F9]' : 'text-[#D0D6E0]'
+                    selected ? 'bg-[#383838] text-white' : 'text-[#E0E0E0]'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <span className="shrink-0">{item.icon}</span>
                     <div className="min-w-0">
                       <p className="truncate text-xs font-medium">{item.label}</p>
-                      <p className="truncate text-[11px] text-[#667085]">{item.detail}</p>
+                      <p className="truncate text-[11px] text-[#8E8E8E]">{item.detail}</p>
                     </div>
                   </div>
-                  <span className="text-[11px] text-[#667085] shrink-0">
+                  <span className="text-[11px] text-[#8E8E8E] shrink-0">
                     {item.group}
                   </span>
                 </button>
@@ -335,7 +335,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           )}
         </div>
 
-        <div className="flex items-center justify-between border-t border-[#252A36] bg-[#101319] px-4 py-2 text-[11px] text-[#667085]">
+        <div className="flex items-center justify-between border-t border-white/8 bg-[#242424] px-4 py-2 text-[11px] text-[#8E8E8E]">
           <span>Arrow keys to navigate · Enter to run</span>
           <span className="font-mono">Esc to close</span>
         </div>

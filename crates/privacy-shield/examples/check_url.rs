@@ -14,7 +14,7 @@ fn main() {
         // EasyList-style network rules
         "||doubleclick.net^".to_string(),
         "||analytics.example.com^".to_string(),
-        "||evil-tracker.com^|https://third-party".to_string(),
+        "||evil-tracker.com^$third-party".to_string(),
         // Cosmetic rules
         "example.org##.ad-banner".to_string(),
         "news.site.org##[data-sponsor]".to_string(),

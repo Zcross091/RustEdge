@@ -89,39 +89,40 @@ export const ShieldLabView: React.FC<ShieldLabViewProps> = ({
   };
 
   return (
-    <div className="flex-1 overflow-y-auto bg-[#0C0E12]">
+    <div className="flex-1 overflow-y-auto bg-[#242424] p-1.5">
+      <div className="min-h-full rounded-[10px] border border-[#3A3A3A] bg-[#191919]">
       <div className="mx-auto max-w-5xl px-6 py-7 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Request Matcher + redb State */}
         <div className="lg:col-span-5 space-y-5">
-          <section className="rounded-lg border border-[#252A36] bg-[#14171E] p-4 space-y-3.5">
-            <h1 className="text-sm font-semibold text-[#F1F4F9]">Rule Tester</h1>
+          <section className="rounded-xl border border-[#3A3A3A] bg-[#2B2B2B] p-4 space-y-3.5">
+            <h1 className="text-sm font-semibold text-white">Rule Tester</h1>
 
             <div>
-              <label className="block text-[11px] text-[#98A2B3] mb-1">Request URL</label>
+              <label className="block text-[11px] text-[#C5C5C5] mb-1">Request URL</label>
               <input
                 type="text"
                 value={requestUrl}
                 onChange={(e) => setRequestUrl(e.target.value)}
-                className="w-full rounded border border-[#252A36] bg-[#0C0E12] px-2.5 py-1.5 font-mono text-xs text-[#F1F4F9] focus:border-[#D95D39] focus:outline-none"
+                className="w-full rounded-md border border-[#3A3A3A] bg-[#1B1B1B] px-2.5 py-1.5 font-mono text-xs text-white focus:border-[#4CC2FF] focus:outline-none"
               />
             </div>
 
             <div className="grid grid-cols-3 gap-2.5">
               <div className="col-span-2">
-                <label className="block text-[11px] text-[#98A2B3] mb-1">Origin URL</label>
+                <label className="block text-[11px] text-[#C5C5C5] mb-1">Origin URL</label>
                 <input
                   type="text"
                   value={sourceUrl}
                   onChange={(e) => setSourceUrl(e.target.value)}
-                  className="w-full rounded border border-[#252A36] bg-[#0C0E12] px-2.5 py-1.5 font-mono text-xs text-[#F1F4F9] focus:border-[#D95D39] focus:outline-none"
+                  className="w-full rounded-md border border-[#3A3A3A] bg-[#1B1B1B] px-2.5 py-1.5 font-mono text-xs text-white focus:border-[#4CC2FF] focus:outline-none"
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-[#98A2B3] mb-1">Type</label>
+                <label className="block text-[11px] text-[#C5C5C5] mb-1">Type</label>
                 <select
                   value={requestType}
                   onChange={(e) => setRequestType(e.target.value as RequestType)}
-                  className="w-full rounded border border-[#252A36] bg-[#0C0E12] px-2 py-1.5 font-mono text-xs text-[#F1F4F9] focus:border-[#D95D39] focus:outline-none cursor-pointer"
+                  className="w-full rounded-md border border-[#3A3A3A] bg-[#1B1B1B] px-2 py-1.5 font-mono text-xs text-white focus:border-[#4CC2FF] focus:outline-none cursor-pointer"
                 >
                   {REQUEST_TYPES.map((t) => (
                     <option key={t} value={t}>
@@ -132,11 +133,11 @@ export const ShieldLabView: React.FC<ShieldLabViewProps> = ({
               </div>
             </div>
 
-            <div className="rounded border border-[#252A36] bg-[#0C0E12] p-3 text-xs space-y-2">
+            <div className="rounded-lg border border-white/8 bg-[#1B1B1B] p-3 text-xs space-y-2">
               <div className="flex items-center justify-between">
                 <span
                   className={`inline-flex items-center gap-1.5 font-semibold ${
-                    result.blocked ? 'text-[#DC2626]' : 'text-[#16A34A]'
+                    result.blocked ? 'text-[#FF99A4]' : 'text-[#3CCB7F]'
                   }`}
                 >
                   {result.blocked ? (
@@ -146,39 +147,39 @@ export const ShieldLabView: React.FC<ShieldLabViewProps> = ({
                   )}
                   {result.blocked ? 'Blocked' : 'Allowed'}
                 </span>
-                <span className="font-mono text-[11px] text-[#667085] truncate">
+                <span className="font-mono text-[11px] text-[#8E8E8E] truncate">
                   {result.matchedFilter ?? result.reason}
                 </span>
               </div>
 
               {cosmeticCss && (
-                <p className="border-t border-[#1E232E] pt-2 font-mono text-[11px] text-[#98A2B3] break-all">
+                <p className="border-t border-white/8 pt-2 font-mono text-[11px] text-[#C5C5C5] break-all">
                   {cosmeticCss}
                 </p>
               )}
             </div>
           </section>
 
-          <section className="rounded-lg border border-[#252A36] bg-[#14171E] p-4 space-y-3">
-            <h2 className="text-sm font-semibold text-[#F1F4F9]">redb State</h2>
+          <section className="rounded-xl border border-[#3A3A3A] bg-[#2B2B2B] p-4 space-y-3">
+            <h2 className="text-sm font-semibold text-white">redb State</h2>
 
-            <div className="divide-y divide-[#252A36] text-xs">
+            <div className="divide-y divide-white/6 text-xs">
               <label className="flex items-center justify-between py-2 cursor-pointer">
-                <span className="font-mono text-[#D0D6E0]">global_enabled</span>
+                <span className="font-mono text-[#E6E6E6]">global_enabled</span>
                 <input
                   type="checkbox"
                   checked={settings.globalEnabled}
                   onChange={() => onToggleGlobal(!settings.globalEnabled)}
-                  className="h-3.5 w-3.5 accent-[#D95D39] cursor-pointer"
+                  className="h-3.5 w-3.5 accent-[#0078D4] cursor-pointer"
                 />
               </label>
               <label className="flex items-center justify-between py-2 cursor-pointer">
-                <span className="font-mono text-[#D0D6E0]">cosmetic_enabled</span>
+                <span className="font-mono text-[#E6E6E6]">cosmetic_enabled</span>
                 <input
                   type="checkbox"
                   checked={settings.cosmeticEnabled}
                   onChange={() => onToggleCosmetic(!settings.cosmeticEnabled)}
-                  className="h-3.5 w-3.5 accent-[#D95D39] cursor-pointer"
+                  className="h-3.5 w-3.5 accent-[#0078D4] cursor-pointer"
                 />
               </label>
             </div>
@@ -189,25 +190,25 @@ export const ShieldLabView: React.FC<ShieldLabViewProps> = ({
                 value={newDomain}
                 onChange={(e) => setNewDomain(e.target.value)}
                 placeholder="Pause domain (e.g. example.org)"
-                className="flex-1 min-w-0 rounded border border-[#252A36] bg-[#0C0E12] px-2.5 py-1.5 font-mono text-xs text-[#F1F4F9] placeholder-[#667085] focus:border-[#D95D39] focus:outline-none"
+                className="flex-1 min-w-0 rounded-md border border-[#3A3A3A] bg-[#1B1B1B] px-2.5 py-1.5 font-mono text-xs text-white placeholder-[#8E8E8E] focus:border-[#4CC2FF] focus:outline-none"
               />
               <button
                 type="submit"
-                className="rounded border border-[#252A36] bg-[#1A1E28] px-3 py-1.5 text-xs text-[#F1F4F9] hover:border-[#D95D39] whitespace-nowrap shrink-0 cursor-pointer"
+                className="rounded-md border border-white/10 bg-[#383838] px-3 py-1.5 text-xs text-white hover:bg-[#444444] whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Pause
               </button>
             </form>
 
             {disabledSites.length > 0 && (
-              <div className="divide-y divide-[#1E232E] rounded border border-[#252A36] bg-[#0C0E12] text-xs">
+              <div className="divide-y divide-white/6 rounded-lg border border-white/8 bg-[#1B1B1B] text-xs">
                 {disabledSites.map((domain) => (
                   <div key={domain} className="flex items-center justify-between px-3 py-1.5">
-                    <span className="font-mono text-[#D97706]">{domain}</span>
+                    <span className="font-mono text-[#FCE100]">{domain}</span>
                     <button
                       type="button"
                       onClick={() => onToggleSite(domain, true)}
-                      className="text-[11px] text-[#98A2B3] hover:text-[#16A34A] cursor-pointer"
+                      className="text-[11px] text-[#C5C5C5] hover:text-[#3CCB7F] cursor-pointer"
                     >
                       Enable
                     </button>
@@ -219,14 +220,14 @@ export const ShieldLabView: React.FC<ShieldLabViewProps> = ({
         </div>
 
         {/* Right: Filter Rules / Blocked Log */}
-        <section className="lg:col-span-7 rounded-lg border border-[#252A36] bg-[#14171E] p-4">
-          <div className="flex items-center justify-between gap-3 border-b border-[#252A36] pb-3">
-            <div className="flex items-center gap-1 rounded bg-[#0C0E12] p-0.5 border border-[#252A36]">
+        <section className="lg:col-span-7 rounded-xl border border-[#3A3A3A] bg-[#2B2B2B] p-4">
+          <div className="flex items-center justify-between gap-3 border-b border-white/8 pb-3">
+            <div className="flex items-center gap-1 rounded-full bg-[#1B1B1B] p-0.5 border border-white/8">
               <button
                 type="button"
                 onClick={() => setRightTab('rules')}
-                className={`rounded px-3 py-1 text-xs font-medium cursor-pointer ${
-                  rightTab === 'rules' ? 'bg-[#1A1E28] text-[#F1F4F9]' : 'text-[#98A2B3]'
+                className={`rounded-full px-3 py-1 text-xs font-medium cursor-pointer transition-colors ${
+                  rightTab === 'rules' ? 'bg-[#383838] text-white' : 'text-[#C5C5C5]'
                 }`}
               >
                 Filter Rules ({rules.filter((r) => r.enabled).length})
@@ -234,8 +235,8 @@ export const ShieldLabView: React.FC<ShieldLabViewProps> = ({
               <button
                 type="button"
                 onClick={() => setRightTab('log')}
-                className={`rounded px-3 py-1 text-xs font-medium cursor-pointer ${
-                  rightTab === 'log' ? 'bg-[#1A1E28] text-[#F1F4F9]' : 'text-[#98A2B3]'
+                className={`rounded-full px-3 py-1 text-xs font-medium cursor-pointer transition-colors ${
+                  rightTab === 'log' ? 'bg-[#383838] text-white' : 'text-[#C5C5C5]'
                 }`}
               >
                 Telemetry ({telemetry.length})
@@ -246,7 +247,7 @@ export const ShieldLabView: React.FC<ShieldLabViewProps> = ({
               <button
                 type="button"
                 onClick={onClearTelemetry}
-                className="text-xs text-[#98A2B3] hover:text-[#F1F4F9] cursor-pointer"
+                className="text-xs text-[#C5C5C5] hover:text-white cursor-pointer"
               >
                 Clear
               </button>
@@ -261,18 +262,18 @@ export const ShieldLabView: React.FC<ShieldLabViewProps> = ({
                   value={newRule}
                   onChange={(e) => setNewRule(e.target.value)}
                   placeholder="||tracker.com^ or domain.org##.ad-banner"
-                  className="flex-1 min-w-0 rounded border border-[#252A36] bg-[#0C0E12] px-2.5 py-1.5 font-mono text-xs text-[#F1F4F9] placeholder-[#667085] focus:border-[#D95D39] focus:outline-none"
+                  className="flex-1 min-w-0 rounded-md border border-[#3A3A3A] bg-[#1B1B1B] px-2.5 py-1.5 font-mono text-xs text-white placeholder-[#8E8E8E] focus:border-[#4CC2FF] focus:outline-none"
                 />
                 <button
                   type="submit"
-                  className="flex items-center gap-1 rounded bg-[#D95D39] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#E56C48] whitespace-nowrap shrink-0 cursor-pointer"
+                  className="flex items-center gap-1 rounded-md bg-[#0078D4] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1084DD] whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>Add</span>
                 </button>
               </form>
 
-              <div className="max-h-[420px] overflow-y-auto rounded border border-[#252A36] bg-[#0C0E12] divide-y divide-[#1E232E]">
+              <div className="max-h-[420px] overflow-y-auto rounded-lg border border-white/8 bg-[#1B1B1B] divide-y divide-white/6">
                 {rules.map((rule) => (
                   <div
                     key={rule.id}
@@ -283,11 +284,11 @@ export const ShieldLabView: React.FC<ShieldLabViewProps> = ({
                         type="checkbox"
                         checked={rule.enabled}
                         onChange={() => onToggleRule(rule.id)}
-                        className="h-3.5 w-3.5 accent-[#D95D39] cursor-pointer"
+                        className="h-3.5 w-3.5 accent-[#0078D4] cursor-pointer"
                       />
                       <span
                         className={`font-mono truncate ${
-                          rule.enabled ? 'text-[#F1F4F9]' : 'text-[#667085] line-through'
+                          rule.enabled ? 'text-white' : 'text-[#8E8E8E] line-through'
                         }`}
                       >
                         {rule.raw}
@@ -297,7 +298,7 @@ export const ShieldLabView: React.FC<ShieldLabViewProps> = ({
                       type="button"
                       onClick={() => onDeleteRule(rule.id)}
                       aria-label={`Remove ${rule.raw}`}
-                      className="p-1 text-[#667085] hover:text-[#DC2626] shrink-0 cursor-pointer"
+                      className="p-1 text-[#8E8E8E] hover:text-[#FF99A4] shrink-0 cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -306,23 +307,23 @@ export const ShieldLabView: React.FC<ShieldLabViewProps> = ({
               </div>
             </div>
           ) : (
-            <div className="mt-3.5 max-h-[460px] overflow-y-auto rounded border border-[#252A36] bg-[#0C0E12] divide-y divide-[#1E232E]">
+            <div className="mt-3.5 max-h-[460px] overflow-y-auto rounded-lg border border-white/8 bg-[#1B1B1B] divide-y divide-white/6">
               {telemetry.length === 0 ? (
-                <p className="px-4 py-8 text-center text-xs text-[#667085]">
+                <p className="px-4 py-8 text-center text-xs text-[#8E8E8E]">
                   No requests captured yet.
                 </p>
               ) : (
                 telemetry.map((ev) => (
                   <div key={ev.id} className="flex items-start justify-between gap-3 px-3 py-2 text-xs">
                     <div className="min-w-0">
-                      <p className="font-mono text-[#F1F4F9] break-all">{ev.requestUrl}</p>
-                      <p className="mt-0.5 font-mono text-[11px] text-[#667085]">
+                      <p className="font-mono text-white break-all">{ev.requestUrl}</p>
+                      <p className="mt-0.5 font-mono text-[11px] text-[#8E8E8E]">
                         {ev.timestamp} · {ev.requestType} · {ev.matchedFilter ?? ev.sourceDomain}
                       </p>
                     </div>
                     <span
                       className={`font-mono text-[11px] shrink-0 ${
-                        ev.action === 'blocked' ? 'text-[#DC2626]' : 'text-[#16A34A]'
+                        ev.action === 'blocked' ? 'text-[#FF99A4]' : 'text-[#3CCB7F]'
                       }`}
                     >
                       {ev.action === 'blocked' ? 'Blocked' : 'Allowed'}
@@ -333,6 +334,7 @@ export const ShieldLabView: React.FC<ShieldLabViewProps> = ({
             </div>
           )}
         </section>
+      </div>
       </div>
     </div>
   );

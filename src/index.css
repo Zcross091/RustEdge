@@ -1,26 +1,31 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "Cascadia Code", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  --color-canvas: #0C0E12;
-  --color-viewport: #101319;
-  --color-surface: #14171E;
-  --color-elevated: #1A1E28;
-  --color-hover: #212633;
-  --color-hairline: #252A36;
-  --color-hairline-strong: #32394A;
+  /* Edge Fluent 2 (Windows 11 Mica Dark) palette */
+  --color-edge-frame: #1B1B1B;
+  --color-edge-chrome: #2B2B2B;
+  --color-edge-surface: #242424;
+  --color-edge-viewport: #191919;
+  --color-edge-elevated: #323232;
+  --color-edge-hover: #383838;
+  --color-edge-border: #3A3A3A;
+  --color-edge-border-subtle: #2F2F2F;
 
-  --color-copper: #D95D39;
-  --color-copper-hover: #E56C48;
-  --color-shield-active: #16A34A;
-  --color-shield-paused: #D97706;
-  --color-blocked: #DC2626;
+  --color-edge-blue: #0078D4;
+  --color-edge-blue-hover: #1084DD;
+  --color-edge-sky: #4CC2FF;
+  --color-edge-teal: #0D9488;
 
-  --color-ink-primary: #F1F4F9;
-  --color-ink-secondary: #98A2B3;
-  --color-ink-muted: #667085;
+  --color-shield-active: #3CCB7F;
+  --color-shield-paused: #FCE100;
+  --color-blocked: #FF99A4;
+
+  --color-ink-primary: #FFFFFF;
+  --color-ink-secondary: #C5C5C5;
+  --color-ink-muted: #8E8E8E;
 }
 
 @layer base {
@@ -28,14 +33,14 @@
   body,
   #root {
     height: 100%;
-    background-color: #0C0E12;
-    color: #F1F4F9;
+    background-color: #1B1B1B;
+    color: #FFFFFF;
     font-family: var(--font-sans);
-    letter-spacing: 0.005em;
+    letter-spacing: 0.002em;
   }
 
   * {
-    border-color: #252A36;
+    border-color: #3A3A3A;
   }
 }
 
@@ -47,7 +52,15 @@
   text-wrap: balance;
 }
 
-/* Subtle precision scrollbars matching dark graphite surfaces */
+/* Fluent 2 subtle mica background shimmer on outer frame */
+.edge-mica-frame {
+  background:
+    radial-gradient(900px 260px at 14% -20%, rgba(76, 194, 255, 0.09), transparent 65%),
+    radial-gradient(700px 240px at 88% -20%, rgba(13, 148, 136, 0.08), transparent 65%),
+    #1B1B1B;
+}
+
+/* Fluent 2 overlay scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -58,10 +71,10 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #252A36;
-  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #384152;
+  background: rgba(255, 255, 255, 0.28);
 }

@@ -215,200 +215,231 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
   };
 
   return (
-    <div className="flex flex-1 min-h-0 overflow-hidden bg-[#0C0E12]">
-      <VerticalTabSidebar
-        workspaces={workspaces}
-        activeWorkspace={activeWorkspace}
-        collapsed={sidebarCollapsed}
-        settings={settings}
-        disabledSites={disabledSites}
-        onToggleCollapse={onToggleSidebar}
-        onSelectWorkspace={onSelectWorkspace}
-        onCreateWorkspace={onCreateWorkspace}
-        onSelectTab={(tabId) => {
-          stopDemo();
-          onSelectTab(tabId, 'primary');
-          setFocusedPane('primary');
-        }}
-        onCreateTab={onCreateTab}
-        onCloseTab={onCloseTab}
-        onToggleTabCollapse={onToggleTabCollapse}
-      />
+    <div className="flex flex-1 flex-col min-h-0 overflow-hidden bg-[#2B2B2B]">
+      {/* Edge-style Fluent Pill Toolbar */}
+      <div className="relative flex items-center gap-2 bg-[#2B2B2B] px-2.5 pt-2 pb-1.5">
+        <div className="flex items-center gap-0.5 shrink-0">
+          <button
+            type="button"
+            disabled={activeFocusedTab.historyIndex <= 0}
+            onClick={() => onHistoryStep(activeFocusedTab.id, -1)}
+            aria-label="Back"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[#C5C5C5] hover:bg-white/10 hover:text-white disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            disabled={activeFocusedTab.historyIndex >= activeFocusedTab.history.length - 1}
+            onClick={() => onHistoryStep(activeFocusedTab.id, 1)}
+            aria-label="Forward"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[#C5C5C5] hover:bg-white/10 hover:text-white disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed transition-colors"
+          >
+            <ArrowRight className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onReloadTab(activeFocusedTab.id)}
+            aria-label="Reload"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[#C5C5C5] hover:bg-white/10 hover:text-white cursor-pointer transition-colors"
+          >
+            <RotateCw className="h-3.5 w-3.5" />
+          </button>
+        </div>
 
-      <div className="flex flex-1 flex-col min-w-0 min-h-0">
-        {/* Lean Omnibox Bar */}
-        <div className="relative flex items-center gap-2 border-b border-[#252A36] bg-[#14171E] px-3 py-1.5">
-          <div className="flex items-center gap-0.5 shrink-0">
-            <button
-              type="button"
-              disabled={activeFocusedTab.historyIndex <= 0}
-              onClick={() => onHistoryStep(activeFocusedTab.id, -1)}
-              aria-label="Back"
-              className="flex h-7 w-7 items-center justify-center rounded text-[#98A2B3] hover:bg-[#212633] hover:text-[#F1F4F9] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              disabled={activeFocusedTab.historyIndex >= activeFocusedTab.history.length - 1}
-              onClick={() => onHistoryStep(activeFocusedTab.id, 1)}
-              aria-label="Forward"
-              className="flex h-7 w-7 items-center justify-center rounded text-[#98A2B3] hover:bg-[#212633] hover:text-[#F1F4F9] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
-            >
-              <ArrowRight className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onReloadTab(activeFocusedTab.id)}
-              aria-label="Reload"
-              className="flex h-7 w-7 items-center justify-center rounded text-[#98A2B3] hover:bg-[#212633] hover:text-[#F1F4F9] cursor-pointer"
-            >
-              <RotateCw className="h-3.5 w-3.5" />
-            </button>
+        {/* Full Pill Omnibox with Inside-the-Pill Actions */}
+        <form onSubmit={handleOmniboxSubmit} className="relative flex-1 min-w-0">
+          <div className="flex h-[34px] items-center rounded-full border border-white/10 bg-[#1B1B1B] pl-3 pr-1.5 shadow-inner focus-within:border-[#4CC2FF] focus-within:ring-1 focus-within:ring-[#4CC2FF]/40 transition-all">
+            <Lock className="h-3.5 w-3.5 shrink-0 text-[#8E8E8E] mr-2" />
+            <input
+              ref={omniboxInputRef}
+              type="text"
+              value={omniboxValue}
+              onChange={(e) => setOmniboxValue(e.target.value)}
+              onFocus={() => setSuggestionsOpen(true)}
+              onBlur={() => setTimeout(() => setSuggestionsOpen(false), 150)}
+              placeholder="Search or enter web address"
+              aria-label="Address bar"
+              className="w-full min-w-0 bg-transparent text-[13px] text-white placeholder-[#8E8E8E] focus:outline-none"
+            />
+            {demoPhase !== 'idle' && (
+              <span
+                className={`mx-2 rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap shrink-0 ${
+                  demoPhase === 'exposing'
+                    ? 'bg-[#FCE100]/15 text-[#FCE100]'
+                    : 'bg-[#3CCB7F]/15 text-[#3CCB7F]'
+                }`}
+              >
+                {demoPhase === 'exposing'
+                  ? 'Before · Shield Off'
+                  : 'After · 5 Blocked, 2 Hidden'}
+              </span>
+            )}
+            <div className="flex items-center gap-0.5 shrink-0 ml-1">
+              <button
+                type="button"
+                onClick={() => onToggleReaderMode(activeFocusedTab.id)}
+                title="Enter Immersive Reader"
+                aria-label="Reader Mode"
+                className={`flex h-6 w-6 items-center justify-center rounded-full cursor-pointer transition-colors ${
+                  activeFocusedTab.readerMode
+                    ? 'bg-[#0078D4] text-white'
+                    : 'text-[#C5C5C5] hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  stopDemo();
+                  setShieldPopoverOpen((open) => !open);
+                }}
+                title="Tracking Prevention & Shield"
+                className={`flex h-6 items-center gap-1 rounded-full px-2 text-[11px] font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  shieldActive
+                    ? 'bg-[#3CCB7F]/15 text-[#3CCB7F] hover:bg-[#3CCB7F]/25'
+                    : !settings.globalEnabled
+                      ? 'bg-[#FF99A4]/15 text-[#FF99A4] hover:bg-[#FF99A4]/25'
+                      : 'bg-[#FCE100]/15 text-[#FCE100] hover:bg-[#FCE100]/25'
+                }`}
+              >
+                {shieldActive ? (
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                ) : !settings.globalEnabled ? (
+                  <ShieldOff className="h-3.5 w-3.5" />
+                ) : (
+                  <ShieldAlert className="h-3.5 w-3.5" />
+                )}
+                <span className="font-mono tabular-nums">{focusedBlockedCount}</span>
+              </button>
+            </div>
           </div>
 
-          <form onSubmit={handleOmniboxSubmit} className="relative flex-1 min-w-0">
-            <div className="flex items-center rounded-md border border-[#252A36] bg-[#0C0E12] px-2.5 py-1 focus-within:border-[#D95D39]">
-              <Lock className="h-3 w-3 shrink-0 text-[#667085] mr-2" />
-              <input
-                ref={omniboxInputRef}
-                type="text"
-                value={omniboxValue}
-                onChange={(e) => setOmniboxValue(e.target.value)}
-                onFocus={() => setSuggestionsOpen(true)}
-                onBlur={() => setTimeout(() => setSuggestionsOpen(false), 150)}
-                placeholder="Enter URL..."
-                aria-label="Address bar"
-                className="w-full min-w-0 bg-transparent font-mono text-xs text-[#F1F4F9] placeholder-[#667085] focus:outline-none"
-              />
-              {demoPhase !== 'idle' && (
-                <span
-                  className={`ml-2 font-mono text-[11px] whitespace-nowrap shrink-0 ${
-                    demoPhase === 'exposing' ? 'text-[#D97706]' : 'text-[#16A34A]'
-                  }`}
+          {suggestionsOpen && (
+            <div className="absolute left-0 right-0 top-full z-30 mt-1.5 overflow-hidden rounded-xl border border-[#3A3A3A] bg-[#2B2B2B] shadow-2xl shadow-black/60 divide-y divide-white/6">
+              {SIMULATED_SITE_CATALOG.map((site) => (
+                <button
+                  key={site.url}
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    stopDemo();
+                    onNavigateTab(activeFocusedTab.id, site.url);
+                    setSuggestionsOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-xs hover:bg-white/8 cursor-pointer transition-colors"
                 >
-                  {demoPhase === 'exposing'
-                    ? 'Before · Shield Off'
-                    : 'After · 5 Blocked, 2 Hidden'}
-                </span>
-              )}
+                  <span className="truncate text-white font-medium">{site.title}</span>
+                  <span className="font-mono text-[11px] text-[#8E8E8E] shrink-0">
+                    {site.domain}
+                  </span>
+                </button>
+              ))}
             </div>
+          )}
+        </form>
 
-            {suggestionsOpen && (
-              <div className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-md border border-[#32394A] bg-[#14171E] shadow-xl shadow-black/50 divide-y divide-[#1E232E]">
-                {SIMULATED_SITE_CATALOG.map((site) => (
-                  <button
-                    key={site.url}
-                    type="button"
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      stopDemo();
-                      onNavigateTab(activeFocusedTab.id, site.url);
-                      setSuggestionsOpen(false);
-                    }}
-                    className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-xs hover:bg-[#1A1E28] cursor-pointer"
-                  >
-                    <span className="truncate text-[#F1F4F9]">{site.title}</span>
-                    <span className="font-mono text-[11px] text-[#667085] shrink-0">
-                      {site.domain}
-                    </span>
-                  </button>
-                ))}
-              </div>
+        {/* Right Toolbar Actions */}
+        <div className="relative flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={handleToggleDemo}
+            title="Play Before/After Blocker Demo on News Site"
+            className={`flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              demoPhase !== 'idle'
+                ? 'bg-[#0078D4] text-white hover:bg-[#1084DD]'
+                : 'bg-white/8 text-white hover:bg-white/14'
+            }`}
+          >
+            {demoPhase !== 'idle' ? (
+              <Square className="h-3 w-3" />
+            ) : (
+              <Play className="h-3 w-3 text-[#4CC2FF]" />
             )}
-          </form>
+            <span>{demoPhase !== 'idle' ? 'Stop' : 'Demo'}</span>
+          </button>
 
-          <div className="relative flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={handleToggleDemo}
-              title="Play Before/After Blocker Demo on News Site"
-              className={`flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                demoPhase !== 'idle'
-                  ? 'border-[#D95D39] bg-[#D95D39] text-white'
-                  : 'border-[#252A36] bg-[#1A1E28] text-[#F1F4F9] hover:border-[#D95D39]'
-              }`}
-            >
-              {demoPhase !== 'idle' ? (
-                <Square className="h-3 w-3" />
-              ) : (
-                <Play className="h-3 w-3 text-[#D95D39]" />
-              )}
-              <span>{demoPhase !== 'idle' ? 'Stop' : 'Play Demo'}</span>
-            </button>
+          <button
+            type="button"
+            onClick={onToggleSplitScreen}
+            title="Split Screen"
+            aria-label="Split Screen"
+            className={`flex h-8 w-8 items-center justify-center rounded-full cursor-pointer transition-colors ${
+              secondaryTab
+                ? 'bg-[#0078D4] text-white'
+                : 'text-[#C5C5C5] hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <Columns2 className="h-4 w-4" />
+          </button>
 
+          {shieldPopoverOpen && (
+            <PrivacyShieldPopover
+              url={activeFocusedTab.url}
+              rules={rules}
+              settings={settings}
+              disabledSites={disabledSites}
+              onToggleGlobal={onToggleGlobalShield}
+              onToggleCosmetic={onToggleCosmeticShield}
+              onToggleSite={onToggleSiteShield}
+              onOpenShieldLab={onOpenShieldLab}
+              onClose={() => setShieldPopoverOpen(false)}
+            />
+          )}
+        </div>
+      </div>
+
+      {/* Edge-style Favorites Bar */}
+      <div className="flex h-7 shrink-0 items-center gap-1 overflow-x-auto border-b border-white/6 bg-[#2B2B2B] px-3 pb-1">
+        {SIMULATED_SITE_CATALOG.map((site) => {
+          const isCurrent = focusedPage.url === site.url;
+          return (
             <button
+              key={site.url}
               type="button"
               onClick={() => {
                 stopDemo();
-                setShieldPopoverOpen((open) => !open);
+                onNavigateTab(activeFocusedTab.id, site.url);
               }}
-              className={`flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
-                shieldActive
-                  ? 'border-[#16A34A]/40 bg-[#16A34A]/10 text-[#F1F4F9]'
-                  : !settings.globalEnabled
-                    ? 'border-[#DC2626]/40 bg-[#DC2626]/10 text-[#F1F4F9]'
-                    : 'border-[#D97706]/40 bg-[#D97706]/10 text-[#F1F4F9]'
+              className={`flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                isCurrent
+                  ? 'bg-white/12 text-white'
+                  : 'text-[#C5C5C5] hover:bg-white/8 hover:text-white'
               }`}
             >
-              {shieldActive ? (
-                <ShieldCheck className="h-3.5 w-3.5 text-[#16A34A]" />
-              ) : !settings.globalEnabled ? (
-                <ShieldOff className="h-3.5 w-3.5 text-[#DC2626]" />
-              ) : (
-                <ShieldAlert className="h-3.5 w-3.5 text-[#D97706]" />
-              )}
-              <span className="font-mono tabular-nums">{focusedBlockedCount}</span>
+              <span className="h-2 w-2 rounded-full bg-[#4CC2FF]/80 shrink-0" />
+              <span className="max-w-[160px] truncate">{site.domain}</span>
             </button>
+          );
+        })}
+      </div>
 
-            <button
-              type="button"
-              onClick={() => onToggleReaderMode(activeFocusedTab.id)}
-              title="Reader Mode"
-              aria-label="Reader Mode"
-              className={`flex h-7 w-7 items-center justify-center rounded-md border cursor-pointer ${
-                activeFocusedTab.readerMode
-                  ? 'border-[#D95D39] bg-[#D95D39]/15 text-[#F1F4F9]'
-                  : 'border-[#252A36] text-[#98A2B3] hover:text-[#F1F4F9]'
-              }`}
-            >
-              <BookOpen className="h-3.5 w-3.5" />
-            </button>
+      {/* Vertical Tabs + Rounded Inset Web Viewport Frame */}
+      <div className="flex flex-1 min-h-0 overflow-hidden bg-[#242424] p-1.5 gap-1.5">
+        <VerticalTabSidebar
+          workspaces={workspaces}
+          activeWorkspace={activeWorkspace}
+          collapsed={sidebarCollapsed}
+          settings={settings}
+          disabledSites={disabledSites}
+          onToggleCollapse={onToggleSidebar}
+          onSelectWorkspace={onSelectWorkspace}
+          onCreateWorkspace={onCreateWorkspace}
+          onSelectTab={(tabId) => {
+            stopDemo();
+            onSelectTab(tabId, 'primary');
+            setFocusedPane('primary');
+          }}
+          onCreateTab={onCreateTab}
+          onCloseTab={onCloseTab}
+          onToggleTabCollapse={onToggleTabCollapse}
+        />
 
-            <button
-              type="button"
-              onClick={onToggleSplitScreen}
-              title="Split Screen"
-              aria-label="Split Screen"
-              className={`flex h-7 w-7 items-center justify-center rounded-md border cursor-pointer ${
-                secondaryTab
-                  ? 'border-[#D95D39] bg-[#D95D39]/15 text-[#F1F4F9]'
-                  : 'border-[#252A36] text-[#98A2B3] hover:text-[#F1F4F9]'
-              }`}
-            >
-              <Columns2 className="h-3.5 w-3.5" />
-            </button>
-
-            {shieldPopoverOpen && (
-              <PrivacyShieldPopover
-                url={activeFocusedTab.url}
-                rules={rules}
-                settings={settings}
-                disabledSites={disabledSites}
-                onToggleGlobal={onToggleGlobalShield}
-                onToggleCosmetic={onToggleCosmeticShield}
-                onToggleSite={onToggleSiteShield}
-                onOpenShieldLab={onOpenShieldLab}
-                onClose={() => setShieldPopoverOpen(false)}
-              />
-            )}
-          </div>
-        </div>
-
-        {/* Viewport(s) */}
+        {/* Signature Edge Rounded Content Frame */}
         <div
           ref={splitContainerRef}
-          className={`flex flex-1 min-h-0 overflow-hidden ${
+          className={`flex flex-1 min-w-0 min-h-0 overflow-hidden rounded-[10px] border border-[#3A3A3A] bg-[#191919] shadow-sm ${
             isDraggingSplit ? 'select-none cursor-col-resize' : ''
           }`}
         >
@@ -440,7 +471,7 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
                 aria-orientation="vertical"
                 aria-label="Resize split viewports"
                 onPointerDown={() => setIsDraggingSplit(true)}
-                className="flex w-1.5 shrink-0 cursor-col-resize items-center justify-center bg-[#0C0E12] border-x border-[#252A36] hover:bg-[#D95D39]/25"
+                className="flex w-1.5 shrink-0 cursor-col-resize items-center justify-center bg-[#242424] border-x border-[#3A3A3A] hover:bg-[#0078D4]/40 transition-colors"
               />
 
               <div
@@ -449,7 +480,7 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
                 }}
                 className="relative flex h-full flex-col min-w-0 overflow-hidden"
               >
-                <div className="flex items-center justify-between gap-2 border-b border-[#252A36] bg-[#14171E] px-2.5 py-1 text-xs">
+                <div className="flex items-center justify-between gap-2 border-b border-[#3A3A3A] bg-[#2B2B2B] px-3 py-1 text-xs">
                   <select
                     aria-label="Split pane tab"
                     value={secondaryTab.id}
@@ -457,10 +488,10 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
                       onSelectTab(Number(e.target.value), 'secondary');
                       setFocusedPane('secondary');
                     }}
-                    className="min-w-0 max-w-[220px] truncate bg-transparent text-xs text-[#98A2B3] focus:text-[#F1F4F9] focus:outline-none cursor-pointer"
+                    className="min-w-0 max-w-[240px] truncate bg-transparent text-xs text-[#C5C5C5] focus:text-white focus:outline-none cursor-pointer"
                   >
                     {activeWorkspace.tabs.map((t) => (
-                      <option key={t.id} value={t.id} className="bg-[#14171E]">
+                      <option key={t.id} value={t.id} className="bg-[#2B2B2B] text-white">
                         {t.title}
                       </option>
                     ))}
@@ -469,7 +500,7 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
                     type="button"
                     onClick={onToggleSplitScreen}
                     aria-label="Close split view"
-                    className="p-0.5 text-[#667085] hover:text-[#F1F4F9] cursor-pointer"
+                    className="rounded-full p-0.5 text-[#8E8E8E] hover:bg-white/10 hover:text-white cursor-pointer"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>

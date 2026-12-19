@@ -63,23 +63,23 @@ export const SimulatedWebView: React.FC<SimulatedWebViewProps> = ({
   return (
     <div
       onClick={onFocus}
-      className={`h-full overflow-y-auto bg-[#101319] ${
-        isFocused ? 'ring-1 ring-inset ring-[#D95D39]/35' : ''
+      className={`h-full overflow-y-auto bg-[#191919] ${
+        isFocused ? 'ring-1 ring-inset ring-[#4CC2FF]/35' : ''
       }`}
     >
       <article className="mx-auto max-w-[68ch] px-7 py-9">
         {!tab.readerMode && renderAdSlots('banner')}
 
-        <p className="text-xs text-[#98A2B3]">
-          {tab.readerMode ? `Reader Mode · ${page.domain}` : page.subtitle}
+        <p className="text-xs text-[#C5C5C5]">
+          {tab.readerMode ? `Immersive Reader · ${page.domain}` : page.subtitle}
         </p>
 
-        <h1 className="mt-2.5 text-balance text-2xl font-semibold tracking-tight text-[#F1F4F9] leading-snug">
+        <h1 className="mt-2.5 text-balance text-2xl font-semibold tracking-tight text-white leading-snug">
           {page.title}
         </h1>
 
         {!tab.readerMode && page.heroImage && !imageError && (
-          <div className="mt-6 overflow-hidden rounded-md border border-[#252A36] bg-[#14171E]">
+          <div className="mt-6 overflow-hidden rounded-xl border border-[#3A3A3A] bg-[#2B2B2B]">
             <img
               src={page.heroImage}
               alt={page.heroAlt || page.title}
@@ -94,23 +94,23 @@ export const SimulatedWebView: React.FC<SimulatedWebViewProps> = ({
 
         <div className="mt-6 space-y-4">
           {page.paragraphs.map((text, idx) => (
-            <p key={idx} className="text-[15px] leading-7 text-[#C4CBD8]">
+            <p key={idx} className="text-[15px] leading-7 text-[#D6D6D6]">
               {text}
             </p>
           ))}
         </div>
 
         {page.codeSnippet && (
-          <pre className="mt-6 overflow-x-auto rounded-md border border-[#252A36] bg-[#0C0E12] p-4 font-mono text-xs leading-relaxed text-[#E2E8F0]">
+          <pre className="mt-6 overflow-x-auto rounded-xl border border-[#3A3A3A] bg-[#1B1B1B] p-4 font-mono text-xs leading-relaxed text-[#E6E6E6]">
             <code>{page.codeSnippet}</code>
           </pre>
         )}
 
         {page.tableData && (
-          <div className="mt-6 overflow-x-auto rounded-md border border-[#252A36] bg-[#14171E]">
+          <div className="mt-6 overflow-x-auto rounded-xl border border-[#3A3A3A] bg-[#242424]">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-[#252A36] text-[#98A2B3]">
+                <tr className="border-b border-white/8 text-[#C5C5C5]">
                   {page.tableData.headers.map((h, i) => (
                     <th key={h} className={`px-4 py-2.5 font-medium ${i > 0 ? 'text-right' : ''}`}>
                       {h}
@@ -118,7 +118,7 @@ export const SimulatedWebView: React.FC<SimulatedWebViewProps> = ({
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1E232E]">
+              <tbody className="divide-y divide-white/6">
                 {page.tableData.rows.map((row) => (
                   <tr key={row[0]}>
                     {row.map((cell, i) => (
@@ -126,10 +126,10 @@ export const SimulatedWebView: React.FC<SimulatedWebViewProps> = ({
                         key={i}
                         className={`px-4 py-2.5 ${
                           i === 0
-                            ? 'font-medium text-[#F1F4F9]'
+                            ? 'font-medium text-white'
                             : i === row.length - 1
-                              ? 'text-right font-mono text-[#16A34A] tabular-nums'
-                              : 'text-right font-mono text-[#D0D6E0] tabular-nums'
+                              ? 'text-right font-mono text-[#3CCB7F] tabular-nums'
+                              : 'text-right font-mono text-[#D6D6D6] tabular-nums'
                         }`}
                       >
                         {cell}
