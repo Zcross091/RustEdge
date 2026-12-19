@@ -7,29 +7,31 @@ on:
 
 jobs:
   test:
-    name: Test & Build (Node.js)
+    name: Test & Build (Rust)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - name: Set up Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          node-version: '20'
-          cache: 'npm'
+          components: rustfmt, clippy
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Format check
+        run: cargo fmt --all -- --check
 
-      - name: Run type check (lint)
-        run: npm run lint
+      - name: Run clippy
+        run: cargo clippy --workspace --all-targets -- --deny warnings
 
-      - name: Build production app
-        run: npm run build
+      - name: Run test suite
+        run: cargo test --workspace
 
-  release-web:
-    name: Build & Release Web App
+      - name: Build release
+        run: cargo build --release
+
+  release-rust:
+    name: Build & Release Rust Crate
     needs: test
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
@@ -39,21 +41,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
+      - name: Set up Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@v1
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build production app
-        run: npm run build
+      - name: Build release
+        run: cargo build --release
 
       - name: Create GitHub Release & Upload Asset
         uses: softprops/action-gh-release@v1
         with:
-          files: dist/*
+          files: target/release/examples/check_url
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

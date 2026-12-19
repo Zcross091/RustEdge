@@ -1,0 +1,20 @@
+[package]
+name = "privacy-shield"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Thread-safe ad and tracker blocker with redb per-site persistence, cosmetic CSS lookup, and crossbeam telemetry."
+repository = "https://github.com/Zcross091/rust-browser"
+readme = "../../README.md"
+keywords = ["adblock", "privacy", "servo", "redb", "filtering"]
+categories = ["network-programming", "web-programming"]
+
+[dependencies]
+adblock.workspace = true
+crossbeam-channel.workspace = true
+redb.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+url.workspace = true
