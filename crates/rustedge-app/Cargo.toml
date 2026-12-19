@@ -1,0 +1,17 @@
+[package]
+name = "rustedge-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Native Windows desktop shell for RustEdge wrapping the embedded UI and privacy-shield crate via WebView2 (tao + wry)."
+
+[[bin]]
+name = "RustEdge"
+path = "src/main.rs"
+
+[dependencies]
+include_dir = "0.7"
+privacy-shield = { path = "../privacy-shield" }
+tao = "0.34"
+wry = "0.53"
