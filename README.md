@@ -1,6 +1,10 @@
 # RustEdge
 
-> **RustEdge Browser — Native Windows prototype with WebView2, real web rendering, and Rust privacy filtering.**
+<p align="center">
+  <img src="https://img.shields.io/badge/RustEdge-Native%20Windows%20Browser-0078D4?style=flat-square" alt="RustEdge browser" />
+  <img src="https://img.shields.io/badge/WebView2-Rust-20B2AA?style=flat-square" alt="WebView2 and Rust" />
+  <img src="https://img.shields.io/badge/Status-Prototype-orange?style=flat-square" alt="Prototype status" />
+</p>
 
 RustEdge is an open-source **Rust browser for Windows** built with a native `tao` + `wry` shell, Microsoft WebView2, React, and a standalone privacy-filter Rust crate. It provides a lightweight browser interface for real web pages, vertical tabs, split-screen browsing, ad/tracker filtering, and low-memory WebView2 startup defaults.
 
