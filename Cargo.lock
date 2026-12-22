@@ -1610,7 +1610,7 @@ checksum = "925383efa346730478fb4838dbe9137d2a47675ad789c546d150a6e1dd4ab31c"
 
 [[package]]
 name = "privacy-shield"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "adblock",
  "crossbeam-channel",
@@ -1874,7 +1874,7 @@ dependencies = [
 
 [[package]]
 name = "rustedge-app"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "include_dir",
  "privacy-shield",
