@@ -291,11 +291,11 @@ The GitHub Actions workflow in `.github/workflows/build.yml` runs on pushes to a
 4. Create and push a tag:
 
 ```powershell
-git tag v0.1.5
-git push origin v0.1.5
+git tag v0.1.6
+git push origin v0.1.6
 ```
 
-The tag triggers the Windows and Android release jobs. The GitHub Release receives both `RustEdge.exe` and `RustEdge-android-v0.1.5.apk`.
+The tag triggers the Windows and Android release jobs. The GitHub Release receives both `RustEdge.exe` and `RustEdge-android-v0.1.6.apk`.
 
 ## Limitations and Roadmap
 

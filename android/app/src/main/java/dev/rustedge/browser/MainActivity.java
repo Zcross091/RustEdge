@@ -16,7 +16,7 @@ import androidx.webkit.WebViewAssetLoader;
 
 public class MainActivity extends Activity {
     private static final String APP_ORIGIN = "https://appassets.androidplatform.net";
-    private static final String START_URL = APP_ORIGIN + "/public/index.html";
+    private static final String START_URL = APP_ORIGIN + "/assets/public/index.html";
 
     private WebView webView;
 
@@ -36,10 +36,10 @@ public class MainActivity extends Activity {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
-        settings.setUserAgentString(settings.getUserAgentString() + " RustEdge/0.1.5");
+        settings.setUserAgentString(settings.getUserAgentString() + " RustEdge/0.1.6");
 
         final WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
-                .addPathHandler("/public/", new WebViewAssetLoader.AssetsPathHandler(this, "public"))
+                .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
                 .build();
 
         webView.setWebViewClient(new WebViewClient() {
