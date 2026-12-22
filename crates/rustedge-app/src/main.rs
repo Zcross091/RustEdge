@@ -1,5 +1,5 @@
 //! Native desktop window for RustEdge powered by `tao`, `wry` (WebView2 on Windows),
-//! and the `privacy-shield` crate.
+//! `privacy-shield`, and the local `rustedge-engine` browsing proxy.
 //!
 //! Serves the Vite production build (`dist/`) embedded directly inside the executable
 //! so `RustEdge.exe` runs as a single standalone file with no external runtime folder.
@@ -8,9 +8,9 @@
 
 use include_dir::{include_dir, Dir};
 use privacy_shield::PrivacyShield;
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::path::PathBuf;
+use std::sync::Arc;
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoop};
@@ -22,11 +22,28 @@ static DIST_DIR: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../../dist");
 
 const DEFAULT_RULES: &[&str] = &[
     "||doubleclick.net^",
-    "||google-analytics.com^",
     "||googlesyndication.com^",
+    "||google-analytics.com^",
+    "||googletagmanager.com^",
     "||adservice.google.com^",
-    "news.rustwire.dev##.ad-banner",
-    "news.rustwire.dev##.sponsored-card",
+    "||facebook.net^",
+    "||adnxs.com^",
+    "||taboola.com^",
+    "||outbrain.com^",
+    "||criteo.com^",
+    "||scorecardresearch.com^",
+    "||hotjar.com^",
+    "||segment.io^",
+    "||mixpanel.com^",
+    "||amplitude.com^",
+    "||clarity.ms^",
+    "||bat.bing.com^",
+    "||amazon-adsystem.com^",
+    "||quantserve.com^",
+    "||adsrvr.org^",
+    "||pubmatic.com^",
+    "##.ad-banner",
+    "##.adsbygoogle",
 ];
 
 fn content_type_for(path: &str) -> &'static str {
@@ -65,19 +82,29 @@ fn shield_db_path() -> PathBuf {
     dir.join("privacy_shield.redb")
 }
 
-/// IPC message types for browser control
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(tag = "type", content = "payload")]
-enum IpcMessage {
-    GetMemory,
-    GetUrl,
-    GetTitle,
-    // Navigation is handled by React via iframe directly
-    // but we can expose these for future native navigation
-    Navigate { url: String },
-    Reload,
-    GoBack,
-    GoForward,
+fn start_privacy_engine() -> Option<rustedge_engine::EngineHandle> {
+    let rules: Vec<String> = DEFAULT_RULES.iter().map(|s| s.to_string()).collect();
+
+    let primary = PrivacyShield::new(shield_db_path(), &rules);
+    let (shield, _telemetry_rx) = match primary {
+        Ok(pair) => pair,
+        Err(error) => {
+            eprintln!("RustEdge: primary shield store unavailable ({error}), using temp store");
+            let fallback_db = std::env::temp_dir().join("rustedge_privacy_shield.redb");
+            PrivacyShield::new(fallback_db, &rules).ok()?
+        }
+    };
+
+    match rustedge_engine::start_engine(
+        Arc::new(shield),
+        rustedge_engine::DEFAULT_PORT_START..=rustedge_engine::DEFAULT_PORT_END,
+    ) {
+        Ok(handle) => Some(handle),
+        Err(error) => {
+            eprintln!("RustEdge: {error}");
+            None
+        }
+    }
 }
 
 fn main() -> wry::Result<()> {
@@ -85,9 +112,13 @@ fn main() -> wry::Result<()> {
     // unnecessary process features where the runtime supports command-line switches.
     std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--disable-features=msEdgeOfferTranslate,msEdgeAccountSignIn,msShoppingAssistant,msEdgeSidebar --disable-background-networking --disable-component-update --disable-domain-reliability --disable-sync --disk-cache-size=67108864");
 
-    // Initialize the real Rust privacy-shield engine with local redb persistence.
-    let rules: Vec<String> = DEFAULT_RULES.iter().map(|s| s.to_string()).collect();
-    let _shield = PrivacyShield::new(shield_db_path(), &rules).ok();
+    // Start the real Rust browsing engine (privacy-shield + reqwest + lol_html).
+    // The engine stays alive for the process lifetime on its own worker threads.
+    let engine = start_privacy_engine();
+    let auth_script = engine
+        .as_ref()
+        .map(|handle| format!("window.__RUSTEDGE_ENGINE_TOKEN__ = \"{}\";", handle.token))
+        .unwrap_or_default();
 
     let event_loop = EventLoop::new();
     let window = WindowBuilder::new()
@@ -97,9 +128,10 @@ fn main() -> wry::Result<()> {
         .build(&event_loop)
         .expect("Failed to create RustEdge window");
 
-    // Single WebView2 for the entire app (React UI + content iframe)
+    // Single WebView2 for the entire app (React UI + engine-proxied content iframe)
     let _webview = WebViewBuilder::new()
         .with_background_color((0x1B, 0x1B, 0x1B, 0xFF))
+        .with_initialization_script(auth_script)
         .with_custom_protocol("rustedge".to_string(), move |_id, request| {
             let raw_path = request.uri().path().trim_start_matches('/');
 
@@ -132,37 +164,10 @@ fn main() -> wry::Result<()> {
             }
         })
         .with_url("rustedge://localhost/index.html")
-        // Set up IPC handler for browser utilities
-        .with_ipc_handler(move |request| {
-            let body = request.body();
-            if let Ok(msg) = serde_json::from_str::<IpcMessage>(body) {
-                // Note: In wry 0.53, the IPC handler runs in the context of the WebView2
-                // We can't directly call evaluate_script here because we don't have the WebView handle
-                // The response mechanism would need a callback, but wry's IPC is fire-and-forget
-                // For now, the React side will handle navigation directly via iframe
-                // We only provide memory info which can be obtained from the page context
-                match msg {
-                    IpcMessage::GetMemory => {
-                        // Memory info will be fetched by React via performance.memory in the iframe
-                    }
-                    IpcMessage::GetUrl => {
-                        // URL will be obtained by React from iframe.contentWindow.location.href
-                    }
-                    IpcMessage::GetTitle => {
-                        // Title will be obtained by React from iframe.contentDocument.title
-                    }
-                    IpcMessage::Navigate { .. }
-                    | IpcMessage::Reload
-                    | IpcMessage::GoBack
-                    | IpcMessage::GoForward => {
-                        // Navigation handled by React via iframe
-                    }
-                }
-            }
-        })
         .build(&window)?;
 
     event_loop.run(move |event, _, control_flow| {
+        let _keep_engine_alive = &engine;
         *control_flow = ControlFlow::Wait;
         if let Event::WindowEvent {
             event: WindowEvent::CloseRequested,

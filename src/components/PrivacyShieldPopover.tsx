@@ -1,10 +1,9 @@
 import React from 'react';
 import { ShieldAlert, ShieldCheck, ShieldOff, X } from 'lucide-react';
-import { FilterRule, ShieldSettings } from '../types/browser';
-import { resolveSimulatedPage } from '../data/simulatedSites';
+import { BlockedEvent, FilterRule, ShieldSettings } from '../types/browser';
 import {
-  checkNetworkRequest,
   cosmeticSelectorsForUrl,
+  extractDomain,
   isShieldActiveForDomain,
 } from '../engine/adblockEngine';
 
@@ -13,6 +12,7 @@ interface PrivacyShieldPopoverProps {
   rules: FilterRule[];
   settings: ShieldSettings;
   disabledSites: string[];
+  telemetry: BlockedEvent[];
   onToggleGlobal: (enabled: boolean) => void;
   onToggleCosmetic: (enabled: boolean) => void;
   onToggleSite: (domain: string, enabled: boolean) => void;
@@ -25,37 +25,27 @@ export const PrivacyShieldPopover: React.FC<PrivacyShieldPopoverProps> = ({
   rules,
   settings,
   disabledSites,
+  telemetry,
   onToggleGlobal,
   onToggleCosmetic,
   onToggleSite,
   onOpenShieldLab,
   onClose,
 }) => {
-  const page = resolveSimulatedPage(url);
-  const domain = page.domain;
+  const isWebPage = /^https?:\/\//i.test(url);
+  const domain = extractDomain(url);
   const siteEnabled = !disabledSites.includes(domain);
-  const effectiveActive = isShieldActiveForDomain(domain, settings, disabledSites);
+  const effectiveActive = isWebPage && isShieldActiveForDomain(domain, settings, disabledSites);
 
-  const blockedItems = page.resources
-    .map((res) => ({
-      ...res,
-      result: checkNetworkRequest(
-        res.url,
-        page.url,
-        res.type,
-        rules,
-        settings,
-        disabledSites
-      ),
-    }))
-    .filter((item) => item.result.blocked);
-
-  const hiddenSelectors = cosmeticSelectorsForUrl(
-    page.url,
-    rules,
-    settings,
-    disabledSites
+  const blockedItems = telemetry.filter(
+    (event) =>
+      event.action === 'blocked' &&
+      (event.sourceUrl === url || (domain !== '' && event.sourceDomain === domain))
   );
+
+  const hiddenSelectors = isWebPage
+    ? cosmeticSelectorsForUrl(url, rules, settings, disabledSites)
+    : [];
 
   return (
     <div
@@ -73,7 +63,7 @@ export const PrivacyShieldPopover: React.FC<PrivacyShieldPopoverProps> = ({
             <ShieldAlert className="h-4 w-4 shrink-0 text-[#FCE100]" />
           )}
           <span className="text-xs font-semibold text-white truncate">
-            {domain}
+            {domain || 'New Tab'}
           </span>
         </div>
         <button
@@ -92,13 +82,13 @@ export const PrivacyShieldPopover: React.FC<PrivacyShieldPopoverProps> = ({
           <input
             type="checkbox"
             checked={siteEnabled && settings.globalEnabled}
-            disabled={!settings.globalEnabled}
+            disabled={!settings.globalEnabled || !isWebPage}
             onChange={() => onToggleSite(domain, !siteEnabled)}
             className="h-3.5 w-3.5 accent-[#0078D4] cursor-pointer disabled:opacity-40"
           />
         </label>
         <label className="flex items-center justify-between py-2.5 cursor-pointer">
-          <span className="text-white">Stylo cosmetic hiding</span>
+          <span className="text-white">Cosmetic element hiding</span>
           <input
             type="checkbox"
             checked={settings.cosmeticEnabled}
@@ -120,7 +110,7 @@ export const PrivacyShieldPopover: React.FC<PrivacyShieldPopoverProps> = ({
 
       <div className="border-t border-white/8 bg-[#242424] px-4 py-3">
         <div className="mb-2 flex items-center justify-between text-[11px] text-[#C5C5C5]">
-          <span>Blocked</span>
+          <span>Blocked by Rust engine</span>
           <span className="font-mono tabular-nums">
             {blockedItems.length} requests · {hiddenSelectors.length} CSS
           </span>
@@ -128,15 +118,19 @@ export const PrivacyShieldPopover: React.FC<PrivacyShieldPopoverProps> = ({
 
         {blockedItems.length === 0 ? (
           <p className="text-xs text-[#8E8E8E]">
-            {effectiveActive ? 'No trackers matched.' : 'Protection paused.'}
+            {!isWebPage
+              ? 'Open a website to see live engine telemetry.'
+              : effectiveActive
+                ? 'No trackers matched on this page.'
+                : 'Protection paused for this site.'}
           </p>
         ) : (
           <div className="max-h-36 space-y-1.5 overflow-y-auto">
             {blockedItems.map((item) => (
-              <div key={item.url} className="font-mono text-[11px]">
-                <p className="truncate text-[#E6E6E6]">{item.url}</p>
+              <div key={item.id} className="font-mono text-[11px]">
+                <p className="truncate text-[#E6E6E6]">{item.requestUrl}</p>
                 <p className="truncate text-[#8E8E8E]">
-                  {item.type} · {item.result.matchedFilter}
+                  {item.requestType} · {item.matchedFilter ?? 'tracker rule'}
                 </p>
               </div>
             ))}

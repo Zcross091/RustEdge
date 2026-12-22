@@ -343,16 +343,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let sample_rules = vec![
         "||doubleclick.net^".to_string(),
         "||google-analytics.com^".to_string(),
-        "news.rustwire.dev##.ad-banner".to_string(),
-        "news.rustwire.dev##.sponsored-card".to_string(),
+        "example.org##.ad-banner".to_string(),
+        "example.org##.sponsored-card".to_string(),
     ];
 
-    let db_path = std::env::temp_dir().join("servoshield_example.redb");
+    let db_path = std::env::temp_dir().join("rustedge_example.redb");
     let (shield, rx) = PrivacyShield::new(&db_path, &sample_rules)?;
 
-    let page = "https://news.rustwire.dev/servo-webrender-2026";
+    let page = "https://example.org/article";
     let probes = [
-        ("https://news.rustwire.dev/article.css", "stylesheet"),
+        ("https://example.org/article.css", "stylesheet"),
         ("https://stats.doubleclick.net/pixel.js", "script"),
         ("https://www.google-analytics.com/g/collect?v=2", "xmlhttprequest"),
     ];

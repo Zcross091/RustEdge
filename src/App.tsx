@@ -15,22 +15,26 @@ import {
   Workspace,
 } from './types/browser';
 import { DEFAULT_FILTER_RULES } from './data/defaultFilters';
-import { INITIAL_WORKSPACES, resolveSimulatedPage } from './data/simulatedSites';
+import { INITIAL_WORKSPACES, NEW_TAB_URL, titleForUrl } from './data/sites';
+import { classifyRuleKind, extractDomain } from './engine/adblockEngine';
 import {
-  checkNetworkRequest,
-  classifyRuleKind,
-  extractDomain,
-} from './engine/adblockEngine';
+  clearEngineTelemetry,
+  discoverEngine,
+  fetchEngineTelemetry,
+  getEngineBaseUrl,
+  syncEngineConfig,
+  type EngineTelemetryEvent,
+} from './engine/engineClient';
 import { BrowserWorkspace } from './components/BrowserWorkspace';
 import { ShieldLabView } from './components/ShieldLabView';
 import { RustWorkspaceView } from './components/RustWorkspaceView';
 import { CommandPalette } from './components/CommandPalette';
 
 const STORAGE_KEYS = {
-  workspaces: 'rustedge_workspaces_v2',
-  settings: 'rustedge_shield_settings_v2',
-  disabledSites: 'rustedge_disabled_sites_v2',
-  rules: 'rustedge_filter_rules_v2',
+  workspaces: 'rustedge_workspaces_v3',
+  settings: 'rustedge_shield_settings_v3',
+  disabledSites: 'rustedge_disabled_sites_v3',
+  rules: 'rustedge_filter_rules_v3',
 };
 
 function loadJson<T>(key: string, fallback: T): T {
@@ -40,10 +44,6 @@ function loadJson<T>(key: string, fallback: T): T {
   } catch {
     return fallback;
   }
-}
-
-function nowStamp(): string {
-  return new Date().toTimeString().slice(0, 8);
 }
 
 const DEFAULT_SETTINGS: ShieldSettings = {
@@ -74,6 +74,11 @@ export default function App() {
     loadJson(STORAGE_KEYS.rules, DEFAULT_FILTER_RULES)
   );
   const [telemetry, setTelemetry] = useState<BlockedEvent[]>([]);
+  const [engineBaseUrl, setEngineBaseUrl] = useState<string | null>(null);
+  const [engineChecked, setEngineChecked] = useState(false);
+  const [configVersion, setConfigVersion] = useState(0);
+  const workspacesRef = useRef<Workspace[]>(workspaces);
+  workspacesRef.current = workspaces;
 
   useEffect(() => {
     try {
@@ -100,57 +105,96 @@ export default function App() {
 
   const activeDomain = useMemo(() => extractDomain(activeTab.url), [activeTab.url]);
 
-  const recordTelemetry = useCallback(
-    (
-      tabId: number,
-      workspaceId: string,
-      url: string,
-      curRules: FilterRule[],
-      curSettings: ShieldSettings,
-      curDisabled: string[]
-    ) => {
-      const page = resolveSimulatedPage(url);
-      const time = nowStamp();
-      const events: BlockedEvent[] = page.resources.map((res, idx) => {
-        const match = checkNetworkRequest(
-          res.url,
-          page.url,
-          res.type,
-          curRules,
-          curSettings,
-          curDisabled
-        );
+  // Connect to the local Rust browsing engine and keep retrying if it is still starting.
+  useEffect(() => {
+    let cancelled = false;
+    const connect = async (force = false) => {
+      const base = await discoverEngine(force);
+      if (cancelled) return;
+      setEngineBaseUrl(base);
+      setEngineChecked(true);
+    };
+    connect(true);
+    const interval = window.setInterval(() => {
+      if (!getEngineBaseUrl()) {
+        connect(true);
+      }
+    }, 4000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, []);
+
+  // Push filter rules and shield state into the Rust engine whenever they change.
+  useEffect(() => {
+    if (!engineBaseUrl) return;
+    let cancelled = false;
+    syncEngineConfig(engineBaseUrl, rules, settings, disabledSites).then((ok) => {
+      if (!cancelled && ok) {
+        setConfigVersion((value) => value + 1);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [engineBaseUrl, rules, settings, disabledSites]);
+
+  // Poll real request telemetry recorded by the engine (blocked + proxied assets).
+  useEffect(() => {
+    if (!engineBaseUrl) {
+      setTelemetry([]);
+      return;
+    }
+    let cancelled = false;
+
+    const locateTab = (event: EngineTelemetryEvent): { tabId: number; workspaceId: string } => {
+      for (const workspace of workspacesRef.current) {
+        for (const tab of workspace.tabs) {
+          if (tab.url === event.sourceUrl) {
+            return { tabId: tab.id, workspaceId: workspace.id };
+          }
+        }
+      }
+      for (const workspace of workspacesRef.current) {
+        for (const tab of workspace.tabs) {
+          if (event.sourceDomain && extractDomain(tab.url) === event.sourceDomain) {
+            return { tabId: tab.id, workspaceId: workspace.id };
+          }
+        }
+      }
+      return { tabId: 0, workspaceId: '' };
+    };
+
+    const poll = async () => {
+      const events = await fetchEngineTelemetry(engineBaseUrl, 200);
+      if (cancelled) return;
+      const mapped: BlockedEvent[] = events.map((event) => {
+        const { tabId, workspaceId } = locateTab(event);
         return {
-          id: `${Date.now()}-${tabId}-${idx}`,
-          timestamp: time,
+          id: event.id,
+          timestamp: event.timestamp,
           tabId,
           workspaceId,
-          requestUrl: res.url,
-          sourceDomain: page.domain,
-          requestType: res.type,
-          matchedFilter: match.matchedFilter,
-          action: match.blocked ? 'blocked' : 'allowed',
-          reason: match.reason,
+          requestUrl: event.requestUrl,
+          sourceUrl: event.sourceUrl,
+          sourceDomain: event.sourceDomain,
+          requestType: event.requestType as BlockedEvent['requestType'],
+          matchedFilter: event.matchedFilter,
+          action: event.action === 'blocked' ? 'blocked' : 'allowed',
+          reason: (event.reason as BlockedEvent['reason']) || 'clean_asset',
         };
       });
-      setTelemetry((prev) => [...events.reverse(), ...prev].slice(0, 100));
-    },
-    []
-  );
+      setTelemetry(mapped);
+    };
 
-  const seededRef = useRef(false);
-  useEffect(() => {
-    if (seededRef.current) return;
-    seededRef.current = true;
-    recordTelemetry(
-      activeTab.id,
-      activeWorkspace.id,
-      activeTab.url,
-      rules,
-      settings,
-      disabledSites
-    );
-  }, [activeTab.id, activeTab.url, activeWorkspace.id, disabledSites, recordTelemetry, rules, settings]);
+    poll();
+    const interval = window.setInterval(poll, 1500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [engineBaseUrl]);
 
   const updateWorkspace = useCallback(
     (workspaceId: string, updater: (ws: Workspace) => Workspace) => {
@@ -162,7 +206,6 @@ export default function App() {
   const handleCreateWorkspace = useCallback((name: string) => {
     const id = `ws-${Date.now()}`;
     const tabId = Date.now();
-    const page = resolveSimulatedPage('https://docs.servo.org/architecture');
     setWorkspaces((prev) => [
       ...prev,
       {
@@ -175,9 +218,9 @@ export default function App() {
         tabs: [
           {
             id: tabId,
-            title: page.title,
-            url: page.url,
-            history: [page.url],
+            title: 'New Tab',
+            url: NEW_TAB_URL,
+            history: [NEW_TAB_URL],
             historyIndex: 0,
             readerMode: false,
             lastEvaluatedAt: Date.now(),
@@ -207,7 +250,6 @@ export default function App() {
 
   const handleCreateTab = useCallback(() => {
     const nextId = Date.now();
-    const page = resolveSimulatedPage('https://news.rustwire.dev/servo-webrender-2026');
     updateWorkspace(activeWorkspace.id, (ws) => ({
       ...ws,
       activeTabId: nextId,
@@ -215,21 +257,20 @@ export default function App() {
         ...ws.tabs,
         {
           id: nextId,
-          title: page.title,
-          url: page.url,
-          history: [page.url],
+          title: 'New Tab',
+          url: NEW_TAB_URL,
+          history: [NEW_TAB_URL],
           historyIndex: 0,
           readerMode: false,
           lastEvaluatedAt: Date.now(),
         },
       ],
     }));
-    recordTelemetry(nextId, activeWorkspace.id, page.url, rules, settings, disabledSites);
     setTimeout(() => {
       omniboxInputRef.current?.focus();
       omniboxInputRef.current?.select();
     }, 20);
-  }, [activeWorkspace.id, disabledSites, recordTelemetry, rules, settings, updateWorkspace]);
+  }, [activeWorkspace.id, updateWorkspace]);
 
   const handleCloseTab = useCallback(
     (tabId: number) => {
@@ -266,25 +307,27 @@ export default function App() {
 
   const handleNavigateTab = useCallback(
     (tabId: number, url: string) => {
-      const page = resolveSimulatedPage(url);
+      const target = url.trim() || NEW_TAB_URL;
       updateWorkspace(activeWorkspace.id, (ws) => ({
         ...ws,
         tabs: ws.tabs.map((t) => {
           if (t.id !== tabId) return t;
-          const history = [...t.history.slice(0, t.historyIndex + 1), page.url];
+          if (t.url === target && t.historyIndex === t.history.length - 1) {
+            return { ...t, lastEvaluatedAt: Date.now() };
+          }
+          const history = [...t.history.slice(0, t.historyIndex + 1), target];
           return {
             ...t,
-            title: page.title,
-            url: page.url,
+            title: titleForUrl(target),
+            url: target,
             history,
             historyIndex: history.length - 1,
             lastEvaluatedAt: Date.now(),
           };
         }),
       }));
-      recordTelemetry(tabId, activeWorkspace.id, page.url, rules, settings, disabledSites);
     },
-    [activeWorkspace.id, disabledSites, recordTelemetry, rules, settings, updateWorkspace]
+    [activeWorkspace.id, updateWorkspace]
   );
 
   const handleHistoryStep = useCallback(
@@ -293,28 +336,22 @@ export default function App() {
       if (!tab) return;
       const nextIndex = tab.historyIndex + delta;
       if (nextIndex < 0 || nextIndex >= tab.history.length) return;
-      const page = resolveSimulatedPage(tab.history[nextIndex]);
+      const nextUrl = tab.history[nextIndex];
       updateWorkspace(activeWorkspace.id, (ws) => ({
         ...ws,
         tabs: ws.tabs.map((t) =>
           t.id === tabId
-            ? { ...t, title: page.title, url: page.url, historyIndex: nextIndex }
+            ? { ...t, title: titleForUrl(nextUrl), url: nextUrl, historyIndex: nextIndex }
             : t
         ),
       }));
-      recordTelemetry(tabId, activeWorkspace.id, page.url, rules, settings, disabledSites);
     },
-    [activeWorkspace.id, activeWorkspace.tabs, disabledSites, recordTelemetry, rules, settings, updateWorkspace]
+    [activeWorkspace.id, activeWorkspace.tabs, updateWorkspace]
   );
 
-  const handleReloadTab = useCallback(
-    (tabId: number) => {
-      const tab = activeWorkspace.tabs.find((t) => t.id === tabId);
-      if (!tab) return;
-      recordTelemetry(tabId, activeWorkspace.id, tab.url, rules, settings, disabledSites);
-    },
-    [activeWorkspace.id, activeWorkspace.tabs, disabledSites, recordTelemetry, rules, settings]
-  );
+  const handleReloadTab = useCallback((_tabId: number) => {
+    // RealWebView reloads the engine-proxied document through its imperative handle.
+  }, []);
 
   const handleToggleReaderMode = useCallback(
     (tabId: number) => {
@@ -332,7 +369,6 @@ export default function App() {
       const other = ws.tabs.find((t) => t.id !== ws.activeTabId);
       if (other) return { ...ws, splitTabId: other.id };
       const newId = Date.now();
-      const page = resolveSimulatedPage('https://docs.servo.org/architecture');
       return {
         ...ws,
         splitTabId: newId,
@@ -340,9 +376,9 @@ export default function App() {
           ...ws.tabs,
           {
             id: newId,
-            title: page.title,
-            url: page.url,
-            history: [page.url],
+            title: 'New Tab',
+            url: NEW_TAB_URL,
+            history: [NEW_TAB_URL],
             historyIndex: 0,
             readerMode: false,
             lastEvaluatedAt: Date.now(),
@@ -354,28 +390,27 @@ export default function App() {
 
   const handleToggleGlobalShield = useCallback(
     (enabled: boolean) => {
-      const next = { ...settings, globalEnabled: enabled };
-      setSettings(next);
-      recordTelemetry(activeTab.id, activeWorkspace.id, activeTab.url, rules, next, disabledSites);
+      setSettings((prev) => ({ ...prev, globalEnabled: enabled }));
     },
-    [activeTab.id, activeTab.url, activeWorkspace.id, disabledSites, recordTelemetry, rules, settings]
+    []
   );
 
   const handleToggleSiteShield = useCallback(
     (domain: string, enabled: boolean) => {
-      const normalized = domain.toLowerCase();
-      const nextDisabled = enabled
-        ? disabledSites.filter((d) => d !== normalized)
-        : Array.from(new Set([...disabledSites, normalized]));
-      setDisabledSites(nextDisabled);
-      recordTelemetry(activeTab.id, activeWorkspace.id, activeTab.url, rules, settings, nextDisabled);
+      const normalized = domain.trim().toLowerCase();
+      if (!normalized) return;
+      setDisabledSites((prev) =>
+        enabled
+          ? prev.filter((d) => d !== normalized)
+          : Array.from(new Set([...prev, normalized]))
+      );
     },
-    [activeTab.id, activeTab.url, activeWorkspace.id, disabledSites, recordTelemetry, rules, settings]
+    []
   );
 
   const handleAddRule = useCallback(
     (raw: string) => {
-      const nextRules: FilterRule[] = [
+      setRules((prev) => [
         {
           id: `custom-${Date.now()}`,
           raw,
@@ -383,13 +418,19 @@ export default function App() {
           enabled: true,
           kind: classifyRuleKind(raw),
         },
-        ...rules,
-      ];
-      setRules(nextRules);
-      recordTelemetry(activeTab.id, activeWorkspace.id, activeTab.url, nextRules, settings, disabledSites);
+        ...prev,
+      ]);
     },
-    [activeTab.id, activeTab.url, activeWorkspace.id, disabledSites, recordTelemetry, rules, settings]
+    []
   );
+
+  const handleClearTelemetry = useCallback(() => {
+    setTelemetry([]);
+    const base = engineBaseUrl ?? getEngineBaseUrl();
+    if (base) {
+      void clearEngineTelemetry(base);
+    }
+  }, [engineBaseUrl]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -514,6 +555,10 @@ export default function App() {
               rules={rules}
               settings={settings}
               disabledSites={disabledSites}
+              telemetry={telemetry}
+              engineBaseUrl={engineBaseUrl}
+              engineChecked={engineChecked}
+              configVersion={configVersion}
               omniboxInputRef={omniboxInputRef}
               onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
               onSelectWorkspace={setActiveWorkspaceId}
@@ -546,6 +591,7 @@ export default function App() {
               settings={settings}
               disabledSites={disabledSites}
               telemetry={telemetry}
+              engineBaseUrl={engineBaseUrl}
               onAddRule={handleAddRule}
               onToggleRule={(id) =>
                 setRules((prev) => prev.map((r) => (r.id === id ? { ...r, enabled: !r.enabled } : r)))
@@ -556,7 +602,7 @@ export default function App() {
                 setSettings((prev) => ({ ...prev, cosmeticEnabled: enabled }))
               }
               onToggleSite={handleToggleSiteShield}
-              onClearTelemetry={() => setTelemetry([])}
+              onClearTelemetry={handleClearTelemetry}
             />
           )}
 

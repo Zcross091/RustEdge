@@ -7,6 +7,7 @@ export interface MatchCheckResult {
 }
 
 export function extractDomain(rawUrl: string): string {
+  if (/^rustedge:\/\//i.test(rawUrl)) return '';
   try {
     const withProtocol = rawUrl.includes('://') ? rawUrl : `https://${rawUrl}`;
     return new URL(withProtocol).hostname.toLowerCase();
@@ -17,12 +18,14 @@ export function extractDomain(rawUrl: string): string {
 
 export function normalizeUrlInput(input: string): string {
   const trimmed = input.trim();
-  if (!trimmed) return 'https://docs.servo.org/architecture';
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (!trimmed) return 'rustedge://newtab';
+  if (/^(https?|rustedge):\/\//i.test(trimmed)) return trimmed;
   if (trimmed.includes('.') && !trimmed.includes(' ')) {
     return `https://${trimmed}`;
   }
-  return `https://search.rustedge.local/?q=${encodeURIComponent(trimmed)}`;
+  const params = new URLSearchParams();
+  params.set('q', trimmed);
+  return `https://duckduckgo.com/?${params.toString()}`;
 }
 
 export function classifyRuleKind(raw: string): 'network' | 'cosmetic' {
@@ -117,6 +120,7 @@ export function isShieldActiveForDomain(
   settings: ShieldSettings,
   disabledSites: string[]
 ): boolean {
+  if (!domain) return false;
   if (!settings.globalEnabled) return false;
   return !disabledSites.includes(domain.toLowerCase());
 }
@@ -236,7 +240,7 @@ export function runPrivacyShieldUnitTests(): UnitTestResult[] {
   const baseRules: FilterRule[] = [
     { id: 't1', raw: '||doubleclick.net^', listName: 'EasyList', enabled: true, kind: 'network' },
     { id: 't2', raw: '||analytics.example.com^', listName: 'EasyPrivacy', enabled: true, kind: 'network' },
-    { id: 't3', raw: 'example.org##.ad-banner', listName: 'Sample Cosmetic', enabled: true, kind: 'cosmetic' },
+    { id: 't3', raw: 'example.org##.ad-banner', listName: 'RustEdge', enabled: true, kind: 'cosmetic' },
     { id: 't4', raw: '@@||safe.doubleclick.net^', listName: 'Custom', enabled: true, kind: 'network' },
   ];
   const enabledSettings: ShieldSettings = {
@@ -297,7 +301,7 @@ export function runPrivacyShieldUnitTests(): UnitTestResult[] {
   const t4Start = performance.now();
   const r4 = checkNetworkRequest(
     'https://analytics.example.com/collect',
-    'https://news.rustwire.dev/',
+    'https://www.rust-lang.org/',
     'xmlhttprequest',
     baseRules,
     { ...enabledSettings, globalEnabled: false },

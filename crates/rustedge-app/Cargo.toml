@@ -13,6 +13,7 @@ path = "src/main.rs"
 [dependencies]
 include_dir = "0.7"
 privacy-shield = { path = "../privacy-shield" }
+rustedge-engine = { path = "../rustedge-engine" }
 tao = "0.34"
 wry = "0.53"
 serde = { version = "1.0", features = ["derive"] }

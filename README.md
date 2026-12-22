@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/Status-Alpha-orange?style=flat-square" alt="Alpha status" />
 </p>
 
-RustEdge is an open-source, lightweight browser for Windows built around a native Rust shell and Microsoft WebView2. It aims to provide a lean, RAM-conscious alternative to Microsoft Edge while keeping the Fluent desktop experience, real web rendering, privacy controls, and a simple single-executable distribution model.
+RustEdge is an open-source, lightweight browser for Windows built around a native Rust shell, Microsoft WebView2, and its own local Rust browsing engine. It aims to provide a lean, RAM-conscious alternative to Microsoft Edge while keeping the Fluent desktop experience, real internet and search-engine access, tracker-blocking privacy controls, and a simple single-executable distribution model.
 
 > **Project status:** Alpha / developer preview. RustEdge is under active development and is not yet a production-ready replacement for an everyday browser. See [Limitations and Roadmap](#limitations-and-roadmap).
 
@@ -33,11 +33,12 @@ RustEdge is an open-source, lightweight browser for Windows built around a nativ
 
 ## Overview
 
-RustEdge combines three layers:
+RustEdge combines four layers:
 
 - **Native Windows shell (`crates/rustedge-app`)** — a Rust desktop application using `tao` for the window and `wry` for WebView2 integration.
-- **Browser interface (`src/`)** — a React, TypeScript, Vite, and Tailwind CSS interface providing the tab strip, omnibox, vertical tabs, workspaces, split view, and privacy controls.
-- **Privacy engine (`crates/privacy-shield`)** — a Rust library for EasyList-style network filtering, cosmetic CSS lookup, persistent per-site settings, and telemetry.
+- **Browsing engine (`crates/rustedge-engine`)** — a local loopback HTTP engine that fetches real web pages and DuckDuckGo results with `reqwest`, rewrites and sanitizes HTML/CSS with `lol_html`, proxies assets, injects no remote JavaScript, strips cookies/referrers, and enforces the privacy shield on every request.
+- **Browser interface (`src/`)** — a React, TypeScript, Vite, and Tailwind CSS interface providing the tab strip, omnibox, vertical tabs, workspaces, split view, and privacy controls. It routes page content through the Rust engine.
+- **Privacy library (`crates/privacy-shield`)** — a Rust library for EasyList-style network filtering, cosmetic CSS lookup, persistent per-site settings, and telemetry.
 - **Android app (`android/`)** — a native Android WebView wrapper that packages the same embedded React UI as an installable APK, served through `WebViewAssetLoader`.
 
 The production UI bundle in `dist/` is embedded into `RustEdge.exe` at compile time and served through the custom `rustedge://` protocol, so no external web server is required. The Android Gradle build syncs the same `dist/` bundle into the APK assets.
@@ -55,27 +56,34 @@ The production UI bundle in `dist/` is embedded into `RustEdge.exe` at compile t
 
 - Native Windows window with WebView2 rendering
 - Embedded production UI served over `rustedge://`
+- Built-in `rustedge://newtab` start page with working favorites
 - Back, forward, reload, and split-screen controls
-- Real web page loading through the content viewport
+- Real web page and DuckDuckGo search loading through the local Rust engine
 - Lightweight JavaScript heap reporting
 
 ### Interface
 
 - Fluent/Mica-inspired dark browser chrome
-- Pill omnibox
+- Pill omnibox with address and search normalization
 - Vertical tabs and switchable workspaces
-- Favorites/catalog shortcuts
+- Real favorites shortcuts
 - Command palette (`Ctrl+K`)
-- Privacy Shield controls and telemetry view
+- Privacy Shield controls with live engine telemetry
 - Reader-mode and split-pane states
 
 ### Privacy Engine
 
+- Local Rust engine (`127.0.0.1:47821-47830`) with `reqwest` + `rustls`, `lol_html`, and `encoding_rs`
+- HTML sanitization: strips remote scripts, inline handlers, iframes, forms (except the engine search page), and tracking pixels
+- All page links, images, stylesheets, fonts, and media are rewritten to engine-proxied URLs with an injected CSP
+- Privacy Shield enforced on page requests, HTML subresources, and CSS-discovered assets
+- Live DuckDuckGo HTML/Lite search rendered inside RustEdge's own privacy-preserving results page
+- SSRF protection blocks localhost, private/link-local ranges, credentials in URLs, and unsafe redirects
+- Per-process bearer token protects local telemetry/config APIs from other websites
 - Adblock Plus/EasyList-style network rule matching via `adblock-rust`
 - Per-site and global shield toggles persisted in `redb`
-- Cosmetic CSS selector generation
-- Crossbeam telemetry stream for blocked events
-- URL normalization, domain extraction, and rule classification helpers
+- Cosmetic CSS selector generation and reader mode
+- Rule tester and telemetry panel backed by the live Rust engine
 
 ### Android App
 
@@ -94,21 +102,25 @@ The production UI bundle in `dist/` is embedded into `RustEdge.exe` at compile t
 │  ├─ Native window and event loop                                      │
 │  ├─ WebView2 initialization and startup flags                         │
 │  ├─ rustedge:// protocol → embedded dist/ bundle                      │
-│  └─ IPC command scaffolding                                           │
+│  └─ Injects engine token + starts local engine                        │
+│                                                                       │
+│  rustedge-engine (localhost HTTP server in Rust)                      │
+│  ├─ reqwest + rustls fetcher with SSRF/redirect guards                │
+│  ├─ lol_html sanitizer + CSS/asset rewriter + CSP                     │
+│  ├─ DuckDuckGo search page renderer                                   │
+│  ├─ Config + telemetry APIs (token-protected)                         │
+│  └─ privacy-shield → adblock-rust + redb + crossbeam-channel          │
 │                                                                       │
 │  WebView2 runtime                                                     │
 │  └─ React UI (dist/)                                                  │
 │     ├─ Tabs, workspaces, omnibox, split view                          │
 │     ├─ Privacy Shield and telemetry panels                            │
-│     └─ Content viewport → real web pages                              │
-│                                                                       │
-│  privacy-shield crate (Rust)                                          │
-│  └─ adblock-rust + redb + crossbeam-channel                           │
+│     └─ Content viewport → engine /page + /search documents            │
 │                                                                       │
 └───────────────────────────────────────────────────────────────────────┘
 ```
 
-The content viewport currently uses an embedded web surface within the React UI, while native WebView2 navigation and per-tab controllers remain on the roadmap.
+The content viewport loads engine-rendered pages through the embedded web surface and listens for engine navigation metadata, while native WebView2 navigation and per-tab controllers remain on the roadmap.
 
 ## Technology Stack
 
@@ -117,6 +129,7 @@ The content viewport currently uses an embedded web surface within the React UI,
 | Desktop shell | Rust 1.90, `tao`, `wry`, WebView2 |
 | Browser UI | React 19, TypeScript, Vite, Tailwind CSS v4, Lucide |
 | Privacy crate | `adblock-rust`, `redb`, `crossbeam-channel`, `url`, `serde`, `thiserror` |
+| Browsing engine | `reqwest` (rustls), `lol_html`, `tiny_http`, `encoding_rs`, `urlencoding` |
 | Android app | Android SDK 34, WebView + `androidx.webkit`, Gradle 8.9, AGP 8.5.2 |
 | Packaging | `include_dir` for embedding the Vite production bundle; Gradle asset sync for Android |
 | CI | GitHub Actions (`ubuntu-latest` tests and Android build, `windows-latest` Windows release build) |
@@ -131,6 +144,9 @@ RustEdge/
 │   ├── privacy-shield/             # Rust ad/tracker filtering library
 │   │   ├── src/lib.rs
 │   │   └── examples/check_url.rs
+│   ├── rustedge-engine/            # Local Rust browsing/search/privacy engine
+│   │   ├── Cargo.toml
+│   │   └── src/{lib,rewrite,server}.rs
 │   └── rustedge-app/               # Native Windows shell
 │       ├── Cargo.toml
 │       └── src/main.rs
@@ -246,7 +262,8 @@ These settings reduce some overhead but do not provide full native process memor
 The `privacy-shield` crate is a standalone Rust library. Core capabilities include:
 
 - Creating a thread-safe `PrivacyShield` from a `redb` database path and filter rule list
-- Checking requests with `should_block_request`
+- Checking requests with `should_block_request` / `check_request`
+- Runtime rule updates with `set_filter_rules`
 - Persisting global and per-domain toggles with `set_global_enabled` and `set_site_enabled`
 - Generating cosmetic hiding CSS with `cosmetic_css_for`
 - Receiving `BlockedEvent` telemetry over a `crossbeam-channel`
@@ -258,7 +275,7 @@ Run the standalone probe:
 cargo run -p privacy-shield --example check_url
 ```
 
-> The desktop shell initializes the crate, but native WebView2 request interception is not yet wired into the runtime network pipeline.
+> On desktop, `rustedge-engine` owns a `PrivacyShield` instance and enforces it on every page, HTML subresource, and CSS-discovered asset request. Native WebView2 request interception is not used; all page traffic goes through the local Rust engine instead. Android currently uses the direct WebView fallback without the Rust engine.
 
 ## Testing and Quality Checks
 
@@ -279,7 +296,7 @@ The GitHub Actions workflow in `.github/workflows/build.yml` runs on pushes to a
 
 | Job | Runner | Purpose |
 | --- | --- | --- |
-| `test` | `ubuntu-latest` | Installs npm dependencies, lints/builds the UI, checks formatting, runs Clippy, and tests `privacy-shield` |
+| `test` | `ubuntu-latest` | Installs npm dependencies, lints/builds the UI, checks formatting, runs Clippy, and tests `privacy-shield` and `rustedge-engine` |
 | `release-windows` | `windows-latest` | Builds the embedded UI and release `RustEdge.exe`, then attaches it to a GitHub Release on `v*` tags |
 | `release-android` | `ubuntu-latest` | Builds the embedded UI and debug APK with Gradle, then attaches `RustEdge-android-v*.apk` to the same GitHub Release |
 
@@ -291,30 +308,32 @@ The GitHub Actions workflow in `.github/workflows/build.yml` runs on pushes to a
 4. Create and push a tag:
 
 ```powershell
-git tag v0.1.6
-git push origin v0.1.6
+git tag v0.1.7
+git push origin v0.1.7
 ```
 
-The tag triggers the Windows and Android release jobs. The GitHub Release receives both `RustEdge.exe` and `RustEdge-android-v0.1.6.apk`.
+The tag triggers the Windows and Android release jobs. The GitHub Release receives both `RustEdge.exe` and `RustEdge-android-v0.1.7.apk`.
 
 ## Limitations and Roadmap
 
 RustEdge is an alpha-stage browser shell. Current known limitations:
 
-- Page navigation is handled through the embedded content viewport; cross-origin pages may block URL/title access or refuse framing via CSP/`X-Frame-Options`
+- Engine-rendered pages intentionally strip remote JavaScript and forms, so JavaScript-heavy apps and logins are not fully interactive yet
+- Media playback, canvas/WebGL apps, and streaming sites are limited or unsupported in the sanitized engine view
+- Android currently falls back to direct WebView loading without the Rust engine or privacy filtering; cross-origin sites may refuse framing there
 - No native multi-process tab controller or per-tab lifecycle cleanup
 - No native downloads, popups, permissions, certificates, or file-dialog handling
 - No persistent tab/session/profile storage, bookmarks, or history database
 - No extension support
-- Privacy filtering is not yet integrated into native WebView2 request interception
+- Native WebView2 network interception is not used; filtering happens in the local Rust engine proxy
 - Memory reporting relies on JavaScript heap data rather than native Windows process metrics
 - No installer, code signing, auto-updater, crash reporting, or sandbox isolation
 - Android APK is debug-signed by CI; Play Store/release signing, adaptive icons, native privacy interception, and Rust JNI integration are not yet implemented
 
 Planned work is tracked toward:
 
-1. Native WebView2 navigation and multi-tab controller integration
-2. Native network interception connected to `privacy-shield`
+1. Richer engine compatibility (forms, cookies jar opt-in, downloads, media) without weakening defaults
+2. Native multi-tab controller integration and signed Android Rust JNI engine
 3. Persistent sessions, history, downloads, and bookmarks
 4. Native memory measurement and lifecycle controls
 5. Signed Windows installer and Android release APK, updater, and crash reporting

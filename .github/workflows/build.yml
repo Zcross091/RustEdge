@@ -31,13 +31,13 @@ jobs:
           npm run build
 
       - name: Format check
-        run: cargo fmt -p privacy-shield -- --check
+        run: cargo fmt --all -- --check
 
       - name: Run clippy
-        run: cargo clippy -p privacy-shield --all-targets -- --deny warnings
+        run: cargo clippy -p privacy-shield -p rustedge-engine --all-targets -- --deny warnings
 
       - name: Run test suite
-        run: cargo test -p privacy-shield
+        run: cargo test -p privacy-shield -p rustedge-engine
 
   release-windows:
     name: Build & Release Windows App (RustEdge.exe)

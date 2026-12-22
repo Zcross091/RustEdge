@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { AppView, ShieldSettings, Workspace } from '../types/browser';
-import { SIMULATED_SITE_CATALOG } from '../data/simulatedSites';
+import { FAVORITE_SITES } from '../data/sites';
 import { extractDomain } from '../engine/adblockEngine';
 
 interface CommandPaletteProps {
@@ -85,7 +85,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         label: activeWorkspace.splitTabId
           ? 'Close Split-Screen Viewport'
           : 'Open Native Split-Screen Viewport',
-        detail: 'Dual WebViewId WebRender layout',
+        detail: 'Compare two engine-rendered pages side by side',
         icon: <Columns2 className="h-3.5 w-3.5 text-[#98A2B3]" />,
         run: () => {
           onSwitchView('browser');
@@ -95,7 +95,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: 'act-reader',
         group: 'Actions',
-        label: 'Toggle Stylo Reader Mode',
+        label: 'Toggle Reader Mode',
         detail: activeDomain,
         icon: <BookOpen className="h-3.5 w-3.5 text-[#98A2B3]" />,
         run: () => {
@@ -109,7 +109,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         label: siteEnabled
           ? `Pause Privacy Shield on ${activeDomain}`
           : `Re-enable Privacy Shield on ${activeDomain}`,
-        detail: 'Updates redb disabled_sites table',
+        detail: 'Pauses filtering for this domain in the Rust engine',
         icon: <Shield className="h-3.5 w-3.5 text-[#3CCB7F]" />,
         run: onToggleSiteShield,
       },
@@ -126,8 +126,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: 'view-browser',
         group: 'Actions',
-        label: 'Switch to Blocker Demo',
-        detail: 'News-site shield demo & split compare',
+        label: 'Switch to Browser Shell',
+        detail: 'Browse websites through the Rust privacy engine',
         icon: <Compass className="h-3.5 w-3.5 text-[#98A2B3]" />,
         run: () => onSwitchView('browser'),
       },
@@ -182,7 +182,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     }
 
     // Destinations
-    for (const site of SIMULATED_SITE_CATALOG) {
+    for (const site of FAVORITE_SITES) {
       list.push({
         id: `dest-${site.url}`,
         group: 'Destinations',

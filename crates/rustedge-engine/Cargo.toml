@@ -1,0 +1,18 @@
+[package]
+name = "rustedge-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Privacy-first browsing engine for RustEdge: cookie-less server-side fetching, tracker filtering, HTML sanitization, and web search."
+
+[dependencies]
+encoding_rs = "0.8"
+lol_html = "3.0"
+privacy-shield = { path = "../privacy-shield" }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "gzip", "brotli", "deflate", "charset"] }
+serde.workspace = true
+serde_json = "1.0"
+tiny_http = "0.12"
+url.workspace = true
+urlencoding = "2.1"

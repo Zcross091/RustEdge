@@ -5,19 +5,23 @@ import {
   BookOpen,
   Columns2,
   Lock,
-  Play,
   RotateCw,
   ShieldAlert,
   ShieldCheck,
   ShieldOff,
-  Square,
   X,
   MemoryStick,
 } from 'lucide-react';
-import { BrowserTab, FilterRule, ShieldSettings, Workspace } from '../types/browser';
-import { resolveSimulatedPage, SIMULATED_SITE_CATALOG } from '../data/simulatedSites';
 import {
-  checkNetworkRequest,
+  BlockedEvent,
+  BrowserTab,
+  FilterRule,
+  ShieldSettings,
+  Workspace,
+} from '../types/browser';
+import { FAVORITE_SITES } from '../data/sites';
+import {
+  extractDomain,
   isShieldActiveForDomain,
   normalizeUrlInput,
 } from '../engine/adblockEngine';
@@ -32,6 +36,10 @@ interface BrowserWorkspaceProps {
   rules: FilterRule[];
   settings: ShieldSettings;
   disabledSites: string[];
+  telemetry: BlockedEvent[];
+  engineBaseUrl: string | null;
+  engineChecked: boolean;
+  configVersion: number;
   omniboxInputRef: React.RefObject<HTMLInputElement | null>;
   onToggleSidebar: () => void;
   onSelectWorkspace: (workspaceId: string) => void;
@@ -53,9 +61,6 @@ interface BrowserWorkspaceProps {
   onOpenShieldLab: () => void;
 }
 
-const DEMO_URL = 'https://news.rustwire.dev/servo-webrender-2026';
-const DEMO_DOMAIN = 'news.rustwire.dev';
-
 export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
   workspaces,
   activeWorkspace,
@@ -63,6 +68,10 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
   rules,
   settings,
   disabledSites,
+  telemetry,
+  engineBaseUrl,
+  engineChecked,
+  configVersion,
   omniboxInputRef,
   onToggleSidebar,
   onSelectWorkspace,
@@ -87,9 +96,7 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
   const [shieldPopoverOpen, setShieldPopoverOpen] = useState(false);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [isDraggingSplit, setIsDraggingSplit] = useState(false);
-  const [demoPhase, setDemoPhase] = useState<'idle' | 'exposing' | 'blocking'>('idle');
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
-  const demoTimersRef = useRef<number[]>([]);
   
   // Refs for RealWebView instances
   const primaryWebViewRef = useRef<RealWebViewHandle | null>(null);
@@ -126,56 +133,6 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
     }
   }, [secondaryTab, focusedPane]);
 
-  const stopDemo = () => {
-    demoTimersRef.current.forEach((id) => window.clearTimeout(id));
-    demoTimersRef.current = [];
-    setDemoPhase('idle');
-  };
-
-  useEffect(() => {
-    return () => {
-      demoTimersRef.current.forEach((id) => window.clearTimeout(id));
-    };
-  }, []);
-
-  const handleToggleDemo = () => {
-    if (demoPhase !== 'idle') {
-      stopDemo();
-      onToggleSiteShield(DEMO_DOMAIN, true);
-      return;
-    }
-
-    setShieldPopoverOpen(false);
-    if (activeFocusedTab.readerMode) {
-      onToggleReaderMode(activeFocusedTab.id);
-    }
-    if (activeFocusedTab.url !== DEMO_URL) {
-      onNavigateTab(activeFocusedTab.id, DEMO_URL);
-    }
-    if (!settings.globalEnabled) {
-      onToggleGlobalShield(true);
-    }
-    if (!settings.cosmeticEnabled) {
-      onToggleCosmeticShield(true);
-    }
-
-    // Step 1: Pause shield to expose ads & trackers on the news article
-    setDemoPhase('exposing');
-    onToggleSiteShield(DEMO_DOMAIN, false);
-
-    // Step 2: Re-enable shield to block 5 requests & collapse 2 ad slots
-    const t1 = window.setTimeout(() => {
-      setDemoPhase('blocking');
-      onToggleSiteShield(DEMO_DOMAIN, true);
-    }, 2600);
-
-    const t2 = window.setTimeout(() => {
-      setDemoPhase('idle');
-    }, 5800);
-
-    demoTimersRef.current = [t1, t2];
-  };
-
   useEffect(() => {
     if (!isDraggingSplit) return;
     const onMove = (e: PointerEvent) => {
@@ -193,32 +150,35 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
     };
   }, [isDraggingSplit, onUpdateSplitRatio]);
 
-  const focusedPage = useMemo(
-    () => resolveSimulatedPage(activeFocusedTab.url),
-    [activeFocusedTab.url]
-  );
+  const focusedDomain = extractDomain(activeFocusedTab.url);
 
   const shieldActive = isShieldActiveForDomain(
-    focusedPage.domain,
+    focusedDomain,
     settings,
     disabledSites
   );
 
   const focusedBlockedCount = useMemo(
     () =>
-      focusedPage.resources.filter(
-        (res) =>
-          checkNetworkRequest(
-            res.url,
-            focusedPage.url,
-            res.type,
-            rules,
-            settings,
-            disabledSites
-          ).blocked
+      telemetry.filter(
+        (event) =>
+          event.action === 'blocked' &&
+          (event.sourceUrl === activeFocusedTab.url ||
+            (focusedDomain !== '' && event.sourceDomain === focusedDomain))
       ).length,
-    [focusedPage, rules, settings, disabledSites]
+    [telemetry, activeFocusedTab.url, focusedDomain]
   );
+
+  const filteredFavorites = useMemo(() => {
+    const query = omniboxValue.trim().toLowerCase();
+    if (!query) return FAVORITE_SITES;
+    return FAVORITE_SITES.filter(
+      (site) =>
+        site.title.toLowerCase().includes(query) ||
+        site.domain.toLowerCase().includes(query) ||
+        site.description.toLowerCase().includes(query)
+    );
+  }, [omniboxValue]);
 
   // Handlers for RealWebView events
   const handlePrimaryLoadChange = useCallback((loading: boolean) => {
@@ -302,7 +262,7 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
 
   const handleOmniboxSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    stopDemo();
+    if (!omniboxValue.trim()) return;
     onNavigateTab(activeFocusedTab.id, normalizeUrlInput(omniboxValue));
     setSuggestionsOpen(false);
     omniboxInputRef.current?.blur();
@@ -379,19 +339,6 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
               aria-label="Address bar"
               className="w-full min-w-0 bg-transparent text-[13px] text-white placeholder-[#8E8E8E] focus:outline-none"
             />
-            {demoPhase !== 'idle' && (
-              <span
-                className={`mx-2 rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap shrink-0 ${
-                  demoPhase === 'exposing'
-                    ? 'bg-[#FCE100]/15 text-[#FCE100]'
-                    : 'bg-[#3CCB7F]/15 text-[#3CCB7F]'
-                }`}
-              >
-                {demoPhase === 'exposing'
-                  ? 'Before · Shield Off'
-                  : 'After · 5 Blocked, 2 Hidden'}
-              </span>
-            )}
             <div className="flex items-center gap-0.5 shrink-0 ml-1">
               <button
                 type="button"
@@ -409,7 +356,6 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  stopDemo();
                   setShieldPopoverOpen((open) => !open);
                 }}
                 title="Tracking Prevention & Shield"
@@ -435,13 +381,30 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
 
           {suggestionsOpen && (
             <div className="absolute left-0 right-0 top-full z-30 mt-1.5 overflow-hidden rounded-xl border border-[#3A3A3A] bg-[#2B2B2B] shadow-2xl shadow-black/60 divide-y divide-white/6">
-              {SIMULATED_SITE_CATALOG.map((site) => (
+              {omniboxValue.trim() !== '' && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    onNavigateTab(activeFocusedTab.id, normalizeUrlInput(omniboxValue));
+                    setSuggestionsOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-xs hover:bg-white/8 cursor-pointer transition-colors"
+                >
+                  <span className="truncate text-[#8FD3FF] font-medium">
+                    Search DuckDuckGo for “{omniboxValue.trim()}”
+                  </span>
+                  <span className="font-mono text-[11px] text-[#8E8E8E] shrink-0">
+                    privacy search
+                  </span>
+                </button>
+              )}
+              {filteredFavorites.map((site) => (
                 <button
                   key={site.url}
                   type="button"
                   onMouseDown={(e) => {
                     e.preventDefault();
-                    stopDemo();
                     onNavigateTab(activeFocusedTab.id, site.url);
                     setSuggestionsOpen(false);
                   }}
@@ -459,24 +422,6 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
 
         {/* Right Toolbar Actions */}
         <div className="relative flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={handleToggleDemo}
-            title="Play Before/After Blocker Demo on News Site"
-            className={`flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-              demoPhase !== 'idle'
-                ? 'bg-[#0078D4] text-white hover:bg-[#1084DD]'
-                : 'bg-white/8 text-white hover:bg-white/14'
-            }`}
-          >
-            {demoPhase !== 'idle' ? (
-              <Square className="h-3 w-3" />
-            ) : (
-              <Play className="h-3 w-3 text-[#4CC2FF]" />
-            )}
-            <span>{demoPhase !== 'idle' ? 'Stop' : 'Demo'}</span>
-          </button>
-
           <button
             type="button"
             onClick={onToggleSplitScreen}
@@ -497,6 +442,7 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
               rules={rules}
               settings={settings}
               disabledSites={disabledSites}
+              telemetry={telemetry}
               onToggleGlobal={onToggleGlobalShield}
               onToggleCosmetic={onToggleCosmeticShield}
               onToggleSite={onToggleSiteShield}
@@ -509,14 +455,13 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
 
       {/* Edge-style Favorites Bar */}
       <div className="flex h-7 shrink-0 items-center gap-1 overflow-x-auto border-b border-white/6 bg-[#2B2B2B] px-3 pb-1">
-        {SIMULATED_SITE_CATALOG.map((site) => {
-          const isCurrent = focusedPage.url === site.url;
+        {FAVORITE_SITES.map((site) => {
+          const isCurrent = activeFocusedTab.url === site.url;
           return (
             <button
               key={site.url}
               type="button"
               onClick={() => {
-                stopDemo();
                 onNavigateTab(activeFocusedTab.id, site.url);
               }}
               className={`flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
@@ -544,7 +489,6 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
           onSelectWorkspace={onSelectWorkspace}
           onCreateWorkspace={onCreateWorkspace}
           onSelectTab={(tabId) => {
-            stopDemo();
             onSelectTab(tabId, 'primary');
             setFocusedPane('primary');
           }}
@@ -570,8 +514,12 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
               ref={primaryWebViewRef}
               tab={primaryTab}
               isFocused={!secondaryTab || focusedPane === 'primary'}
+              engineBaseUrl={engineBaseUrl}
+              engineChecked={engineChecked}
+              configVersion={configVersion}
               onFocus={() => setFocusedPane('primary')}
               onLoadChange={handlePrimaryLoadChange}
+              onNavigate={(url) => onNavigateTab(primaryTab.id, url)}
               onUrlChange={handlePrimaryUrlChange}
               onTitleChange={handlePrimaryTitleChange}
               onMemoryUpdate={handlePrimaryMemoryUpdate}
@@ -627,8 +575,12 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
                     ref={secondaryWebViewRef}
                     tab={secondaryTab}
                     isFocused={focusedPane === 'secondary'}
+                    engineBaseUrl={engineBaseUrl}
+                    engineChecked={engineChecked}
+                    configVersion={configVersion}
                     onFocus={() => setFocusedPane('secondary')}
                     onLoadChange={handleSecondaryLoadChange}
+                    onNavigate={(url) => onNavigateTab(secondaryTab.id, url)}
                     onUrlChange={handleSecondaryUrlChange}
                     onTitleChange={handleSecondaryTitleChange}
                     onMemoryUpdate={handleSecondaryMemoryUpdate}

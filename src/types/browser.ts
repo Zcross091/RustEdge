@@ -11,7 +11,7 @@ export type RequestType =
 export interface FilterRule {
   id: string;
   raw: string;
-  listName: 'EasyList' | 'EasyPrivacy' | 'Sample Cosmetic' | 'Custom';
+  listName: 'EasyList' | 'EasyPrivacy' | 'RustEdge' | 'Custom';
   enabled: boolean;
   kind: 'network' | 'cosmetic';
 }
@@ -28,6 +28,7 @@ export interface BlockedEvent {
   tabId: number;
   workspaceId: string;
   requestUrl: string;
+  sourceUrl: string;
   sourceDomain: string;
   requestType: RequestType;
   matchedFilter: string | null;

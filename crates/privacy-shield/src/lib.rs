@@ -6,12 +6,13 @@
 use adblock::lists::{FilterSet, ParseOptions};
 use adblock::request::Request;
 use adblock::Engine;
-use crossbeam_channel::{unbounded, Receiver, Sender};
+use crossbeam_channel::{bounded, unbounded, Receiver, Sender};
 use redb::{Database, ReadableTable, TableDefinition};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::{Arc, RwLock};
+use std::thread;
 use thiserror::Error;
 use url::Url;
 
@@ -35,6 +36,8 @@ pub enum ShieldError {
     Commit(Box<redb::CommitError>),
     #[error("Invalid URL: {0}")]
     InvalidUrl(#[from] url::ParseError),
+    #[error("Shield engine thread error: {0}")]
+    Thread(String),
 }
 
 impl From<redb::Error> for ShieldError {
@@ -82,15 +85,109 @@ pub struct BlockedEvent {
     pub matched_filter: Option<String>,
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct ShieldDecision {
+    pub blocked: bool,
+    pub matched_filter: Option<String>,
+}
+
 #[derive(Debug)]
 struct ShieldState {
     global_enabled: bool,
     disabled_domains: HashSet<String>,
 }
 
+/// Commands executed on the dedicated filter-engine thread.
+///
+/// `adblock::Engine` is `!Send`/`!Sync` because it holds `Rc` internals, so the
+/// shield owns it on one thread and exposes a thread-safe synchronous facade.
+enum EngineCommand {
+    Check {
+        request_url: String,
+        source_url: String,
+        request_type: String,
+        reply: Sender<ShieldDecision>,
+    },
+    SetRules {
+        rules: Vec<String>,
+        reply: Sender<Result<(), ShieldError>>,
+    },
+    CosmeticCss {
+        page_url: String,
+        reply: Sender<Option<String>>,
+    },
+}
+
+fn build_engine(filter_rules: &[String]) -> Engine {
+    let mut filter_set = FilterSet::new(true);
+    let list_text = filter_rules.join("\n");
+    filter_set.add_filter_list(list_text, ParseOptions::default());
+    Engine::new_with_filter_set(filter_set)
+}
+
+fn check_request_with_engine(
+    engine: &Engine,
+    request_url: &str,
+    source_url: &str,
+    request_type: &str,
+) -> ShieldDecision {
+    let req = match Request::new(request_url, source_url, request_type, "GET") {
+        Ok(r) => r,
+        Err(_) => return ShieldDecision::default(),
+    };
+    let result = engine.check_network_request(&req);
+    ShieldDecision {
+        blocked: result.should_block(),
+        matched_filter: result.filter.as_ref().and_then(|f| f.raw_line.clone()),
+    }
+}
+
+fn cosmetic_css_with_engine(engine: &Engine, page_url: &str) -> Option<String> {
+    let resources = engine.url_cosmetic_resources(page_url);
+    if resources.hide_selectors.is_empty() {
+        return None;
+    }
+    let selectors: Vec<&str> = resources
+        .hide_selectors
+        .iter()
+        .map(|s| s.as_str())
+        .collect();
+    Some(format!(
+        "{} {{ display: none !important; }}",
+        selectors.join(", ")
+    ))
+}
+
+fn engine_thread_loop(engine_rx: Receiver<EngineCommand>, filter_rules: Vec<String>) {
+    let mut engine = build_engine(&filter_rules);
+    while let Ok(command) = engine_rx.recv() {
+        match command {
+            EngineCommand::Check {
+                request_url,
+                source_url,
+                request_type,
+                reply,
+            } => {
+                let decision =
+                    check_request_with_engine(&engine, &request_url, &source_url, &request_type);
+                let _ = reply.send(decision);
+            }
+            EngineCommand::SetRules { rules, reply } => {
+                engine = build_engine(&rules);
+                let _ = reply.send(Ok(()));
+            }
+            EngineCommand::CosmeticCss { page_url, reply } => {
+                let _ = reply.send(cosmetic_css_with_engine(&engine, &page_url));
+            }
+        }
+    }
+}
+
+/// Thread-safe privacy shield facade. The inner `adblock::Engine` lives on a
+/// dedicated worker thread; callers communicate through channels.
 #[derive(Clone)]
 pub struct PrivacyShield {
-    engine: Arc<RwLock<Engine>>,
+    engine_tx: Sender<EngineCommand>,
     state: Arc<RwLock<ShieldState>>,
     db: Arc<Database>,
     telemetry_tx: Sender<BlockedEvent>,
@@ -103,19 +200,18 @@ impl PrivacyShield {
     ) -> Result<(Self, Receiver<BlockedEvent>), ShieldError> {
         let db = Database::create(db_path)?;
         let (global_enabled, disabled_domains) = Self::load_state(&db)?;
-
-        let mut filter_set = FilterSet::new(true);
-        let list_text = filter_rules.join("\n");
-        filter_set.add_filter_list(list_text, ParseOptions::default());
-        let engine = Engine::new_with_filter_set(filter_set);
         let (telemetry_tx, telemetry_rx) = unbounded();
 
-        #[allow(clippy::arc_with_non_send_sync)]
-        let engine = Arc::new(RwLock::new(engine));
+        let (engine_tx, engine_rx) = unbounded();
+        let initial_rules = filter_rules.to_vec();
+        thread::Builder::new()
+            .name("privacy-shield-engine".to_string())
+            .spawn(move || engine_thread_loop(engine_rx, initial_rules))
+            .map_err(|err| ShieldError::Thread(err.to_string()))?;
 
         Ok((
             Self {
-                engine,
+                engine_tx,
                 state: Arc::new(RwLock::new(ShieldState {
                     global_enabled,
                     disabled_domains,
@@ -152,6 +248,28 @@ impl PrivacyShield {
         }
 
         Ok((global_enabled, disabled_domains))
+    }
+
+    /// Replace the active filter rules at runtime (used when the UI syncs custom filters).
+    pub fn set_filter_rules(&self, filter_rules: &[String]) -> Result<(), ShieldError> {
+        let (reply_tx, reply_rx) = bounded(1);
+        self.engine_tx
+            .send(EngineCommand::SetRules {
+                rules: filter_rules.to_vec(),
+                reply: reply_tx,
+            })
+            .map_err(|err| ShieldError::Thread(err.to_string()))?;
+        reply_rx
+            .recv()
+            .map_err(|err| ShieldError::Thread(err.to_string()))?
+    }
+
+    /// Return the domains whose shield has been paused.
+    pub fn disabled_domains(&self) -> Vec<String> {
+        match self.state.read() {
+            Ok(state) => state.disabled_domains.iter().cloned().collect(),
+            Err(_) => Vec::new(),
+        }
     }
 
     pub fn set_global_enabled(&self, enabled: bool) -> Result<(), ShieldError> {
@@ -199,6 +317,53 @@ impl PrivacyShield {
         state.global_enabled && !state.disabled_domains.contains(&domain.to_lowercase())
     }
 
+    /// Evaluate a request against the active shield state and rules.
+    ///
+    /// Unlike [`Self::should_block_request`], this does not emit a channel
+    /// telemetry event, so callers (such as the browsing engine) can record
+    /// blocked and allowed requests with their own metadata.
+    pub fn check_request(
+        &self,
+        request_url: &str,
+        source_url: &str,
+        request_type: &str,
+    ) -> ShieldDecision {
+        let source_domain = Url::parse(source_url)
+            .ok()
+            .and_then(|u| u.host_str().map(|h| h.to_string()))
+            .unwrap_or_default();
+
+        if !self.is_active_for(&source_domain) {
+            return ShieldDecision {
+                blocked: false,
+                matched_filter: None,
+            };
+        }
+
+        let (reply_tx, reply_rx) = bounded(1);
+        if self
+            .engine_tx
+            .send(EngineCommand::Check {
+                request_url: request_url.to_string(),
+                source_url: source_url.to_string(),
+                request_type: request_type.to_string(),
+                reply: reply_tx,
+            })
+            .is_err()
+        {
+            return ShieldDecision::default();
+        }
+        reply_rx.recv().unwrap_or_default()
+    }
+
+    /// Return whether the global shield master switch is enabled.
+    pub fn is_global_enabled(&self) -> bool {
+        self.state
+            .read()
+            .map(|state| state.global_enabled)
+            .unwrap_or(false)
+    }
+
     pub fn should_block_request(
         &self,
         tab_id: u64,
@@ -206,44 +371,23 @@ impl PrivacyShield {
         source_url: &str,
         request_type: &str,
     ) -> bool {
-        let source_domain = Url::parse(source_url)
-            .ok()
-            .and_then(|u| u.host_str().map(|h| h.to_string()))
-            .unwrap_or_default();
-
-        if !self.is_active_for(&source_domain) {
-            return false;
-        }
-
-        let req = match Request::new(request_url, source_url, request_type, "GET") {
-            Ok(r) => r,
-            Err(_) => return false,
-        };
-
-        let result = {
-            let engine = match self.engine.read() {
-                Ok(e) => e,
-                Err(_) => return false,
-            };
-            engine.check_network_request(&req)
-        };
-
-        if result.should_block() {
-            let matched_filter = result.filter.as_ref().and_then(|f| f.raw_line.clone());
+        let decision = self.check_request(request_url, source_url, request_type);
+        if decision.blocked {
+            let source_domain = extract_domain(source_url);
             tracing::event!(
                 tracing::Level::INFO,
                 "privacy-shield blocked request url={} source_domain={} request_type={} matched_filter={:?}",
                 request_url,
                 source_domain,
                 request_type,
-                matched_filter
+                decision.matched_filter
             );
             let _ = self.telemetry_tx.try_send(BlockedEvent {
                 tab_id,
                 blocked_url: request_url.to_string(),
                 source_domain,
                 request_type: request_type.to_string(),
-                matched_filter,
+                matched_filter: decision.matched_filter,
             });
             return true;
         }
@@ -257,20 +401,14 @@ impl PrivacyShield {
         if !self.is_active_for(&domain) {
             return None;
         }
-        let engine = self.engine.read().ok()?;
-        let resources = engine.url_cosmetic_resources(page_url);
-        if resources.hide_selectors.is_empty() {
-            return None;
-        }
-        let selectors: Vec<&str> = resources
-            .hide_selectors
-            .iter()
-            .map(|s| s.as_str())
-            .collect();
-        Some(format!(
-            "{} {{ display: none !important; }}",
-            selectors.join(", ")
-        ))
+        let (reply_tx, reply_rx) = bounded(1);
+        self.engine_tx
+            .send(EngineCommand::CosmeticCss {
+                page_url: page_url.to_string(),
+                reply: reply_tx,
+            })
+            .ok()?;
+        reply_rx.recv().ok().flatten()
     }
 }
 
@@ -300,17 +438,20 @@ pub fn extract_domain(raw_url: &str) -> String {
 pub fn normalize_url_input(input: &str) -> String {
     let trimmed = input.trim();
     if trimmed.is_empty() {
-        return "https://docs.servo.org/architecture".to_string();
+        return "rustedge://newtab".to_string();
     }
-    if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+    if trimmed.starts_with("http://")
+        || trimmed.starts_with("https://")
+        || trimmed.starts_with("rustedge://")
+    {
         return trimmed.to_string();
     }
     if trimmed.contains('.') && !trimmed.contains(' ') {
         return format!("https://{}", trimmed);
     }
-    Url::parse_with_params("https://search.rustedge.local/", &[("q", trimmed)])
+    Url::parse_with_params("https://duckduckgo.com/", &[("q", trimmed)])
         .map(|u| u.to_string())
-        .unwrap_or_else(|_| "https://search.rustedge.local/".to_string())
+        .unwrap_or_else(|_| format!("https://duckduckgo.com/?q={}", urlencoding::encode(trimmed)))
 }
 
 /// Classify a raw filter rule as `network` or `cosmetic`.
@@ -400,13 +541,10 @@ mod tests {
             normalize_url_input("https://already.com/x"),
             "https://already.com/x"
         );
-        assert_eq!(
-            normalize_url_input(""),
-            "https://docs.servo.org/architecture"
-        );
+        assert_eq!(normalize_url_input(""), "rustedge://newtab");
         assert_eq!(
             normalize_url_input("rust browser & servo"),
-            "https://search.rustedge.local/?q=rust+browser+%26+servo"
+            "https://duckduckgo.com/?q=rust+browser+%26+servo"
         );
     }
 

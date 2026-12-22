@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Plus, Trash2, XCircle } from 'lucide-react';
 import {
   BlockedEvent,
@@ -11,12 +11,14 @@ import {
   cosmeticCssForUrl,
   extractDomain,
 } from '../engine/adblockEngine';
+import { checkRequestViaEngine, EngineCheckResult } from '../engine/engineClient';
 
 interface ShieldLabViewProps {
   rules: FilterRule[];
   settings: ShieldSettings;
   disabledSites: string[];
   telemetry: BlockedEvent[];
+  engineBaseUrl: string | null;
   onAddRule: (raw: string) => void;
   onToggleRule: (ruleId: string) => void;
   onDeleteRule: (ruleId: string) => void;
@@ -39,6 +41,7 @@ export const ShieldLabView: React.FC<ShieldLabViewProps> = ({
   settings,
   disabledSites,
   telemetry,
+  engineBaseUrl,
   onAddRule,
   onToggleRule,
   onDeleteRule,
@@ -48,13 +51,14 @@ export const ShieldLabView: React.FC<ShieldLabViewProps> = ({
   onClearTelemetry,
 }) => {
   const [requestUrl, setRequestUrl] = useState('https://stats.doubleclick.net/pixel.js');
-  const [sourceUrl, setSourceUrl] = useState('https://news.rustwire.dev/servo-webrender-2026');
+  const [sourceUrl, setSourceUrl] = useState('https://www.rust-lang.org/');
   const [requestType, setRequestType] = useState<RequestType>('script');
   const [rightTab, setRightTab] = useState<'rules' | 'log'>('rules');
   const [newRule, setNewRule] = useState('');
   const [newDomain, setNewDomain] = useState('');
+  const [engineResult, setEngineResult] = useState<EngineCheckResult | null>(null);
 
-  const result = useMemo(
+  const localResult = useMemo(
     () =>
       checkNetworkRequest(
         requestUrl,
@@ -66,6 +70,24 @@ export const ShieldLabView: React.FC<ShieldLabViewProps> = ({
       ),
     [requestUrl, sourceUrl, requestType, rules, settings, disabledSites]
   );
+
+  useEffect(() => {
+    if (!engineBaseUrl) {
+      setEngineResult(null);
+      return;
+    }
+    let cancelled = false;
+    checkRequestViaEngine(engineBaseUrl, requestUrl, sourceUrl, requestType).then(
+      (response) => {
+        if (!cancelled) setEngineResult(response);
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [engineBaseUrl, requestUrl, sourceUrl, requestType, rules, settings, disabledSites]);
+
+  const result = engineBaseUrl && engineResult ? engineResult : localResult;
 
   const cosmeticCss = useMemo(
     () => cosmeticCssForUrl(sourceUrl, rules, settings, disabledSites),
@@ -151,6 +173,11 @@ export const ShieldLabView: React.FC<ShieldLabViewProps> = ({
                   {result.matchedFilter ?? result.reason}
                 </span>
               </div>
+              <p className="font-mono text-[10px] text-[#8E8E8E]">
+                {engineBaseUrl && engineResult
+                  ? 'Evaluated live by rustedge-engine (adblock-rust)'
+                  : 'engine offline — local rule mirror'}
+              </p>
 
               {cosmeticCss && (
                 <p className="border-t border-white/8 pt-2 font-mono text-[11px] text-[#C5C5C5] break-all">
@@ -310,7 +337,8 @@ export const ShieldLabView: React.FC<ShieldLabViewProps> = ({
             <div className="mt-3.5 max-h-[460px] overflow-y-auto rounded-lg border border-white/8 bg-[#1B1B1B] divide-y divide-white/6">
               {telemetry.length === 0 ? (
                 <p className="px-4 py-8 text-center text-xs text-[#8E8E8E]">
-                  No requests captured yet.
+                  No requests captured yet. Browse a website and the Rust engine will record
+                  filtered requests here.
                 </p>
               ) : (
                 telemetry.map((ev) => (
@@ -318,7 +346,8 @@ export const ShieldLabView: React.FC<ShieldLabViewProps> = ({
                     <div className="min-w-0">
                       <p className="font-mono text-white break-all">{ev.requestUrl}</p>
                       <p className="mt-0.5 font-mono text-[11px] text-[#8E8E8E]">
-                        {ev.timestamp} · {ev.requestType} · {ev.matchedFilter ?? ev.sourceDomain}
+                        {ev.timestamp} · {ev.requestType} · {ev.sourceDomain}
+                        {ev.matchedFilter ? ` · ${ev.matchedFilter}` : ''}
                       </p>
                     </div>
                     <span
