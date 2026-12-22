@@ -1,8 +1,12 @@
 # RustEdge
 
 <p align="center">
-  <img src="https://img.shields.io/badge/RustEdge-Native%20Windows%20Browser-0078D4?style=flat-square" alt="RustEdge browser" />
-  <img src="https://img.shields.io/badge/WebView2-Rust-20B2AA?style=flat-square" alt="WebView2 and Rust" />
+  <a href="https://github.com/Zcross091/RustEdge"><img src="https://img.shields.io/badge/RustEdge-Native%20Windows%20Browser-0078D4?style=flat-square" alt="RustEdge browser" /></a>
+  <a href="https://github.com/Zcross091"><img src="https://img.shields.io/badge/GitHub-Zcross091-181717?style=flat-square&logo=github" alt="Zcross091 GitHub profile" /></a>
+  <a href="https://github.com/Zcross091/RustEdge/releases"><img src="https://img.shields.io/github/v/release/Zcross091/RustEdge?style=flat-square&label=Release&sort=semver" alt="Latest RustEdge release" /></a>
+  <img src="https://img.shields.io/badge/Platform-Windows-0078D4?style=flat-square&logo=windows&logoColor=white" alt="Windows platform" />
+  <img src="https://img.shields.io/badge/Engine-WebView2-0078D4?style=flat-square&logo=microsoftedge&logoColor=white" alt="Microsoft Edge WebView2" />
+  <img src="https://img.shields.io/badge/Built%20with-Rust-orange?style=flat-square&logo=rust&logoColor=white" alt="Built with Rust" />
   <img src="https://img.shields.io/badge/Status-Prototype-orange?style=flat-square" alt="Prototype status" />
 </p>
 
