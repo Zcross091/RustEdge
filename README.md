@@ -7,81 +7,187 @@
   <img src="https://img.shields.io/badge/Platform-Windows-0078D4?style=flat-square&logo=windows&logoColor=white" alt="Windows platform" />
   <img src="https://img.shields.io/badge/Engine-WebView2-0078D4?style=flat-square&logo=microsoftedge&logoColor=white" alt="Microsoft Edge WebView2" />
   <img src="https://img.shields.io/badge/Built%20with-Rust-orange?style=flat-square&logo=rust&logoColor=white" alt="Built with Rust" />
-  <img src="https://img.shields.io/badge/Status-Prototype-orange?style=flat-square" alt="Prototype status" />
+  <img src="https://img.shields.io/badge/Status-Alpha-orange?style=flat-square" alt="Alpha status" />
 </p>
 
-RustEdge is an open-source **Rust browser for Windows** built with a native `tao` + `wry` shell, Microsoft WebView2, React, and a standalone privacy-filter Rust crate. It provides a lightweight browser interface for real web pages, vertical tabs, split-screen browsing, ad/tracker filtering, and low-memory WebView2 startup defaults.
+RustEdge is an open-source, lightweight browser for Windows built around a native Rust shell and Microsoft WebView2. It aims to provide a lean, RAM-conscious alternative to Microsoft Edge while keeping the Fluent desktop experience, real web rendering, privacy controls, and a simple single-executable distribution model.
+
+> **Project status:** Alpha / developer preview. RustEdge is under active development and is not yet a production-ready replacement for an everyday browser. See [Limitations and Roadmap](#limitations-and-roadmap).
 
 ## Table of Contents
 
-- [Project Status](#project-status)
+- [Overview](#overview)
 - [Features](#features)
-- [Memory and Resource Controls](#memory-and-resource-controls)
+- [Architecture](#architecture)
+- [Technology Stack](#technology-stack)
+- [Repository Layout](#repository-layout)
 - [Requirements](#requirements)
-- [Quick Start](#quick-start)
-- [Development Checks](#development-checks)
-- [Remaining Work](#remaining-work)
-- [Filter Lists and Licensing](#filter-lists-and licensing)
+- [Getting Started](#getting-started)
+- [Memory and Resource Controls](#memory-and-resource-controls)
+- [Privacy Shield Crate](#privacy-shield-crate)
+- [Testing and Quality Checks](#testing-and-quality-checks)
+- [CI and Releases](#ci-and-releases)
+- [Limitations and Roadmap](#limitations-and-roadmap)
+- [Licensing](#licensing)
 
-## Project Status
+## Overview
 
-The project is a working desktop prototype rather than a production-ready browser engine replacement:
+RustEdge combines three layers:
 
-- Native Windows shell: **`tao` + `wry` + WebView2**
-- Browser UI: **React 19, TypeScript, Vite, and Tailwind CSS**
-- Privacy engine: **real Rust crate backed by `adblock-rust` and `redb`**
-- Real web rendering: **WebView2 with an iframe-based content surface**
-- Tab and workspace state: **local browser shell state**
-- Memory controls: **startup Chromium flags plus lightweight JavaScript heap polling**
-- Full native Chromium process management: **not yet implemented**
+- **Native Windows shell (`crates/rustedge-app`)** — a Rust desktop application using `tao` for the window and `wry` for WebView2 integration.
+- **Browser interface (`src/`)** — a React, TypeScript, Vite, and Tailwind CSS interface providing the tab strip, omnibox, vertical tabs, workspaces, split view, and privacy controls.
+- **Privacy engine (`crates/privacy-shield`)** — a Rust library for EasyList-style network filtering, cosmetic CSS lookup, persistent per-site settings, and telemetry.
 
-The current README no longer describes RustEdge as a Servo browser or a fully simulated mockup.
+The production UI bundle in `dist/` is embedded into `RustEdge.exe` at compile time and served through the custom `rustedge://` protocol, so no external web server is required.
+
+### Design Goals
+
+- **Lower baseline memory usage** than a full-featured mainstream browser where practical.
+- **Native Windows delivery** as a single executable with Rust at the core.
+- **Privacy-first defaults** through an independent, testable ad and tracker filtering crate.
+- **Clear, honest scope** with explicit limitations and a documented roadmap.
 
 ## Features
 
-### Native Desktop Shell
+### Browser Shell
 
-- Windows native window built with Rust
-- WebView2 rendering
-- Embedded Vite build served through a local `rustedge://` protocol
-- Standalone release assets; no separate React server required
-- WebView2 startup arguments aimed at reducing background network activity and cache growth
+- Native Windows window with WebView2 rendering
+- Embedded production UI served over `rustedge://`
+- Back, forward, reload, and split-screen controls
+- Real web page loading through the content viewport
+- Lightweight JavaScript heap reporting
 
-### Browser Interface
+### Interface
 
 - Fluent/Mica-inspired dark browser chrome
-- Pill address bar
-- Back, forward, reload, and split-screen controls
-- Vertical tabs and workspaces
+- Pill omnibox
+- Vertical tabs and switchable workspaces
 - Favorites/catalog shortcuts
-- Browser command palette (`Ctrl+K`)
-- Privacy Shield controls and telemetry UI
+- Command palette (`Ctrl+K`)
+- Privacy Shield controls and telemetry view
 - Reader-mode and split-pane states
 
-### Real Web Rendering
+### Privacy Engine
 
-The active web viewport loads real internet pages inside the WebView2-based desktop shell. Navigation is implemented by the React content viewport, with back, forward, reload, URL, title, loading, and memory callbacks exposed to the browser chrome.
+- Adblock Plus/EasyList-style network rule matching via `adblock-rust`
+- Per-site and global shield toggles persisted in `redb`
+- Cosmetic CSS selector generation
+- Crossbeam telemetry stream for blocked events
+- URL normalization, domain extraction, and rule classification helpers
 
-Some complex browser behavior remains at the browser-shell level rather than a native Chromium process level:
+## Architecture
 
-- iframe navigation cannot guarantee cross-origin URL/title access
-- embedded pages may refuse framing because of `X-Frame-Options` or CSP
-- downloads, popups, page permissions, extensions, profile isolation, and process cleanup need native WebView2 integration
+```text
+┌──────────────────────────── RustEdge.exe ─────────────────────────────┐
+│                                                                       │
+│  Rust host process (tao + wry)                                        │
+│  ├─ Native window and event loop                                      │
+│  ├─ WebView2 initialization and startup flags                         │
+│  ├─ rustedge:// protocol → embedded dist/ bundle                      │
+│  └─ IPC command scaffolding                                           │
+│                                                                       │
+│  WebView2 runtime                                                     │
+│  └─ React UI (dist/)                                                  │
+│     ├─ Tabs, workspaces, omnibox, split view                          │
+│     ├─ Privacy Shield and telemetry panels                            │
+│     └─ Content viewport → real web pages                              │
+│                                                                       │
+│  privacy-shield crate (Rust)                                          │
+│  └─ adblock-rust + redb + crossbeam-channel                           │
+│                                                                       │
+└───────────────────────────────────────────────────────────────────────┘
+```
 
-### Privacy Shield
+The content viewport currently uses an embedded web surface within the React UI, while native WebView2 navigation and per-tab controllers remain on the roadmap.
 
-The `privacy-shield` Rust crate provides:
+## Technology Stack
 
-- Adblock Plus/EasyList-style network-rule matching
-- Per-site and global toggle persistence
-- Cosmetic CSS selector lookup
-- Crossbeam telemetry events
-- Local `redb` settings and disabled-site storage
-- URL normalization and rule-kind classification
+| Layer | Technologies |
+| --- | --- |
+| Desktop shell | Rust 1.90, `tao`, `wry`, WebView2 |
+| Browser UI | React 19, TypeScript, Vite, Tailwind CSS v4, Lucide |
+| Privacy crate | `adblock-rust`, `redb`, `crossbeam-channel`, `url`, `serde`, `thiserror` |
+| Packaging | `include_dir` for embedding the Vite production bundle |
+| CI | GitHub Actions (`ubuntu-latest` tests, `windows-latest` release build) |
+
+## Repository Layout
+
+```text
+RustEdge/
+├── .github/workflows/build.yml     # Test and Windows release workflow
+├── Cargo.toml                      # Rust workspace
+├── crates/
+│   ├── privacy-shield/             # Rust ad/tracker filtering library
+│   │   ├── src/lib.rs
+│   │   └── examples/check_url.rs
+│   └── rustedge-app/               # Native Windows shell
+│       ├── Cargo.toml
+│       └── src/main.rs
+├── src/                            # React browser interface
+│   ├── components/
+│   ├── data/
+│   ├── engine/
+│   ├── types/
+│   ├── App.tsx
+│   └── index.css
+├── dist/                           # Generated Vite bundle (embedded by Rust)
+├── index.html
+├── package.json
+├── vite.config.ts
+├── rust-toolchain.toml             # Pinned Rust 1.90.0 toolchain
+└── README.md
+```
+
+## Requirements
+
+- Windows 10 or Windows 11 (x64)
+- Microsoft Edge WebView2 Runtime
+- Rust toolchain pinned by `rust-toolchain.toml` (`1.90.0`)
+- Node.js 20+ and npm
+
+> Android is not currently a supported target. RustEdge is a Windows-only WebView2 desktop application.
+
+## Getting Started
+
+### 1. Install Web UI dependencies
+
+```powershell
+npm ci
+```
+
+### 2. Build the embedded UI
+
+```powershell
+npm run build
+```
+
+`dist/` must exist before compiling the Rust application because the bundle is embedded at compile time.
+
+### 3. Run the desktop application
+
+```powershell
+cargo run -p rustedge-app --bin RustEdge
+```
+
+### 4. Build a release executable
+
+```powershell
+cargo build --release -p rustedge-app --bin RustEdge
+```
+
+The output binary is written to `target/release/RustEdge.exe`.
+
+### Web UI Development
+
+```powershell
+npm run dev
+```
+
+This starts the Vite development server on port `3000`. After UI changes that should appear in the desktop app, rerun `npm run build` and rebuild the Rust binary.
 
 ## Memory and Resource Controls
 
-The Rust shell sets WebView2 additional browser arguments for the following optimizations:
+RustEdge applies startup configuration to reduce avoidable WebView2 overhead:
 
 - Disables background networking
 - Disables component updates
@@ -90,80 +196,32 @@ The Rust shell sets WebView2 additional browser arguments for the following opti
 - Caps the disk cache
 - Disables selected Edge-only integrations
 
-The UI also polls available JavaScript heap information every three seconds. `performance.memory` is Chromium/WebView2-specific and may report `—` outside supported contexts or for cross-origin pages.
+The interface also polls `performance.memory` when available and displays JavaScript heap usage in the toolbar. Values may be unavailable for cross-origin content or unsupported contexts.
 
-These measures reduce avoidable bloat but do not provide true process-level memory reclamation. Native production memory management requires WebView2 controller/process APIs and Windows process APIs.
+These settings reduce some overhead but do not provide full native process memory management. Working-set measurement and per-process lifecycle control are planned.
 
-## Repository Layout
+## Privacy Shield Crate
 
-```text
-RustEdge/
-├── Cargo.toml
-├── Cargo.lock
-├── rust-toolchain.toml
-├── crates/
-│   ├── privacy-shield/       # Rust ad/tracker filtering library
-│   │   ├── src/lib.rs
-│   │   └── examples/check_url.rs
-│   └── rustedge-app/         # Native Windows shell
-│       └── src/main.rs
-├── src/                      # React browser UI
-│   ├── App.tsx
-│   ├── components/
-│   ├── data/
-│   ├── engine/
-│   └── types/
-├── dist/                     # Vite production bundle, embedded by Rust
-├── package.json
-├── index.html
-└── vite.config.ts
-```
+The `privacy-shield` crate is a standalone Rust library. Core capabilities include:
 
-## Requirements
+- Creating a thread-safe `PrivacyShield` from a `redb` database path and filter rule list
+- Checking requests with `should_block_request`
+- Persisting global and per-domain toggles with `set_global_enabled` and `set_site_enabled`
+- Generating cosmetic hiding CSS with `cosmetic_css_for`
+- Receiving `BlockedEvent` telemetry over a `crossbeam-channel`
+- Normalizing user input with `normalize_url_input`
 
-- Windows 10 or Windows 11
-- Rust stable with the toolchain pinned by `rust-toolchain.toml`
-- Node.js and npm
-- WebView2 Runtime
-
-## Quick Start
-
-### Install the Web UI dependencies
+Run the standalone probe:
 
 ```powershell
-npm ci
+cargo run -p privacy-shield --example check_url
 ```
 
-### Run the React UI in development mode
+> The desktop shell initializes the crate, but native WebView2 request interception is not yet wired into the runtime network pipeline.
 
-```powershell
-npm run dev
-```
+## Testing and Quality Checks
 
-### Build the embedded UI
-
-```powershell
-npm run build
-```
-
-### Check and run the Rust workspace
-
-```powershell
-cargo fmt --all -- --check
-cargo check --workspace
-cargo test --workspace
-cargo run -p rustedge-app --bin RustEdge
-```
-
-For a release build:
-
-```powershell
-cargo build --release -p rustedge-app --bin RustEdge
-```
-
-The Rust build embeds the current `dist/` directory into the executable.
-
-## Development Checks
+Run the full local verification suite before opening a pull request:
 
 ```powershell
 npm run lint
@@ -174,27 +232,51 @@ cargo test --workspace
 cargo check --workspace
 ```
 
-## Remaining Work
+## CI and Releases
 
-The following items are required before calling the project production-grade:
+The GitHub Actions workflow in `.github/workflows/build.yml` runs on pushes to any branch and on `v*` tags.
 
-- Replace iframe content hosting with native WebView2 navigation and tab controllers
-- Expose real cross-origin URL/title/loading state through WebView2 navigation events
-- Handle multiple WebView2 processes and per-tab lifecycle cleanup
-- Integrate privacy-shield into native network request interception
-- Add persistent tab/profile/session storage
-- Add native downloads, popups, permissions, certificates, and file dialogs
-- Add bookmark and history databases
-- Add extension support or an explicit unsupported-state policy
-- Measure RSS/working-set memory by native Windows process APIs
-- Add crash recovery and sandbox isolation
-- Replace demo-filter telemetry with live network telemetry
-- Add Windows installer, code signing, updater, and crash reporting
+| Job | Runner | Purpose |
+| --- | --- | --- |
+| `test` | `ubuntu-latest` | Installs npm dependencies, lints/builds the UI, checks formatting, runs Clippy, and tests `privacy-shield` |
+| `release-windows` | `windows-latest` | Builds the embedded UI and release `RustEdge.exe`, then attaches it to a GitHub Release on `v*` tags |
 
-## Filter Lists and Licensing
+### Release Process
 
-This repository does not bundle EasyList or EasyPrivacy files directly. Unit tests and examples use the original MPL-2.0 sample ruleset included in `privacy-shield`.
+1. Update the workspace version in `Cargo.toml`.
+2. Commit the version bump to `main`.
+3. Create and push a tag:
 
-EasyList and EasyPrivacy are distributed separately under GPLv3+ and CC BY-SA 3.0+; do not redistribute downloaded lists without retaining required attribution and license terms.
+```powershell
+git tag v0.1.4
+git push origin v0.1.4
+```
 
-RustEdge source code is licensed under MPL-2.0.
+The tag triggers the Windows release job, which publishes `RustEdge.exe` to the corresponding GitHub Release.
+
+## Limitations and Roadmap
+
+RustEdge is an alpha-stage browser shell. Current known limitations:
+
+- Page navigation is handled through the embedded content viewport; cross-origin pages may block URL/title access or refuse framing via CSP/`X-Frame-Options`
+- No native multi-process tab controller or per-tab lifecycle cleanup
+- No native downloads, popups, permissions, certificates, or file-dialog handling
+- No persistent tab/session/profile storage, bookmarks, or history database
+- No extension support
+- Privacy filtering is not yet integrated into native WebView2 request interception
+- Memory reporting relies on JavaScript heap data rather than native Windows process metrics
+- No installer, code signing, auto-updater, crash reporting, or sandbox isolation
+
+Planned work is tracked toward:
+
+1. Native WebView2 navigation and multi-tab controller integration
+2. Native network interception connected to `privacy-shield`
+3. Persistent sessions, history, downloads, and bookmarks
+4. Native memory measurement and lifecycle controls
+5. Signed Windows installer, updater, and crash reporting
+
+## Licensing
+
+RustEdge source code is licensed under the **Mozilla Public License 2.0 (MPL-2.0)**.
+
+This repository does not bundle EasyList or EasyPrivacy files. Unit tests and examples use the original MPL-2.0 sample ruleset in `privacy-shield`. If EasyList or EasyPrivacy lists are loaded at runtime, note that they are distributed under GPLv3+ and CC BY-SA 3.0+ and must be handled according to their license terms and attribution requirements.
