@@ -5,6 +5,7 @@
   <a href="https://github.com/Zcross091"><img src="https://img.shields.io/badge/GitHub-Zcross091-181717?style=flat-square&logo=github" alt="Zcross091 GitHub profile" /></a>
   <a href="https://github.com/Zcross091/RustEdge/releases"><img src="https://img.shields.io/github/v/release/Zcross091/RustEdge?style=flat-square&label=Release&sort=semver" alt="Latest RustEdge release" /></a>
   <img src="https://img.shields.io/badge/Platform-Windows-0078D4?style=flat-square&logo=windows&logoColor=white" alt="Windows platform" />
+  <img src="https://img.shields.io/badge/Android-WebView%20APK-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android WebView APK" />
   <img src="https://img.shields.io/badge/Engine-WebView2-0078D4?style=flat-square&logo=microsoftedge&logoColor=white" alt="Microsoft Edge WebView2" />
   <img src="https://img.shields.io/badge/Built%20with-Rust-orange?style=flat-square&logo=rust&logoColor=white" alt="Built with Rust" />
   <img src="https://img.shields.io/badge/Status-Alpha-orange?style=flat-square" alt="Alpha status" />
@@ -37,8 +38,9 @@ RustEdge combines three layers:
 - **Native Windows shell (`crates/rustedge-app`)** — a Rust desktop application using `tao` for the window and `wry` for WebView2 integration.
 - **Browser interface (`src/`)** — a React, TypeScript, Vite, and Tailwind CSS interface providing the tab strip, omnibox, vertical tabs, workspaces, split view, and privacy controls.
 - **Privacy engine (`crates/privacy-shield`)** — a Rust library for EasyList-style network filtering, cosmetic CSS lookup, persistent per-site settings, and telemetry.
+- **Android app (`android/`)** — a native Android WebView wrapper that packages the same embedded React UI as an installable APK, served through `WebViewAssetLoader`.
 
-The production UI bundle in `dist/` is embedded into `RustEdge.exe` at compile time and served through the custom `rustedge://` protocol, so no external web server is required.
+The production UI bundle in `dist/` is embedded into `RustEdge.exe` at compile time and served through the custom `rustedge://` protocol, so no external web server is required. The Android Gradle build syncs the same `dist/` bundle into the APK assets.
 
 ### Design Goals
 
@@ -75,6 +77,14 @@ The production UI bundle in `dist/` is embedded into `RustEdge.exe` at compile t
 - Crossbeam telemetry stream for blocked events
 - URL normalization, domain extraction, and rule classification helpers
 
+### Android App
+
+- Native Android WebView container (API 24+)
+- Same React browser UI bundled into APK assets via `WebViewAssetLoader`
+- Full internet access for web pages and iframes
+- Back-button history navigation and state restoration
+- Built in CI with Gradle 8.9 and Android Gradle Plugin 8.5.2
+
 ## Architecture
 
 ```text
@@ -107,8 +117,9 @@ The content viewport currently uses an embedded web surface within the React UI,
 | Desktop shell | Rust 1.90, `tao`, `wry`, WebView2 |
 | Browser UI | React 19, TypeScript, Vite, Tailwind CSS v4, Lucide |
 | Privacy crate | `adblock-rust`, `redb`, `crossbeam-channel`, `url`, `serde`, `thiserror` |
-| Packaging | `include_dir` for embedding the Vite production bundle |
-| CI | GitHub Actions (`ubuntu-latest` tests, `windows-latest` release build) |
+| Android app | Android SDK 34, WebView + `androidx.webkit`, Gradle 8.9, AGP 8.5.2 |
+| Packaging | `include_dir` for embedding the Vite production bundle; Gradle asset sync for Android |
+| CI | GitHub Actions (`ubuntu-latest` tests and Android build, `windows-latest` Windows release build) |
 
 ## Repository Layout
 
@@ -123,6 +134,16 @@ RustEdge/
 │   └── rustedge-app/               # Native Windows shell
 │       ├── Cargo.toml
 │       └── src/main.rs
+├── android/                        # Android WebView wrapper (Gradle project)
+│   ├── app/
+│   │   ├── build.gradle
+│   │   └── src/main/
+│   │       ├── AndroidManifest.xml
+│   │       ├── java/dev/rustedge/browser/MainActivity.java
+│   │       └── res/
+│   ├── gradle/wrapper/
+│   ├── gradlew
+│   └── settings.gradle
 ├── src/                            # React browser interface
 │   ├── components/
 │   ├── data/
@@ -140,12 +161,19 @@ RustEdge/
 
 ## Requirements
 
+### Windows desktop build
+
 - Windows 10 or Windows 11 (x64)
 - Microsoft Edge WebView2 Runtime
 - Rust toolchain pinned by `rust-toolchain.toml` (`1.90.0`)
 - Node.js 20+ and npm
 
-> Android is not currently a supported target. RustEdge is a Windows-only WebView2 desktop application.
+### Android build
+
+- Android SDK Platform 34 and Build-Tools 34.0.0
+- JDK 17
+- Node.js 20+ and npm
+- Android 7.0+ (API 24) device or emulator for installation
 
 ## Getting Started
 
@@ -177,13 +205,26 @@ cargo build --release -p rustedge-app --bin RustEdge
 
 The output binary is written to `target/release/RustEdge.exe`.
 
+### 5. Build the Android APK
+
+```powershell
+npm ci
+npm run build
+cd android
+./gradlew assembleDebug
+```
+
+The Gradle build syncs `dist/` into the APK assets automatically. The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk` and is signed with the standard Android debug key.
+
+On Windows, run `.\gradlew.bat assembleDebug` instead.
+
 ### Web UI Development
 
 ```powershell
 npm run dev
 ```
 
-This starts the Vite development server on port `3000`. After UI changes that should appear in the desktop app, rerun `npm run build` and rebuild the Rust binary.
+This starts the Vite development server on port `3000`. After UI changes that should appear in the desktop or Android app, rerun `npm run build` and rebuild the target binary/APK.
 
 ## Memory and Resource Controls
 
@@ -240,19 +281,21 @@ The GitHub Actions workflow in `.github/workflows/build.yml` runs on pushes to a
 | --- | --- | --- |
 | `test` | `ubuntu-latest` | Installs npm dependencies, lints/builds the UI, checks formatting, runs Clippy, and tests `privacy-shield` |
 | `release-windows` | `windows-latest` | Builds the embedded UI and release `RustEdge.exe`, then attaches it to a GitHub Release on `v*` tags |
+| `release-android` | `ubuntu-latest` | Builds the embedded UI and debug APK with Gradle, then attaches `RustEdge-android-v*.apk` to the same GitHub Release |
 
 ### Release Process
 
-1. Update the workspace version in `Cargo.toml`.
-2. Commit the version bump to `main`.
-3. Create and push a tag:
+1. Update the workspace version in `Cargo.toml` and the Android `versionCode`/`versionName` in `android/app/build.gradle`.
+2. Update the user-agent version string in `android/app/src/main/java/dev/rustedge/browser/MainActivity.java`.
+3. Commit the version bump to `main`.
+4. Create and push a tag:
 
 ```powershell
-git tag v0.1.4
-git push origin v0.1.4
+git tag v0.1.5
+git push origin v0.1.5
 ```
 
-The tag triggers the Windows release job, which publishes `RustEdge.exe` to the corresponding GitHub Release.
+The tag triggers the Windows and Android release jobs. The GitHub Release receives both `RustEdge.exe` and `RustEdge-android-v0.1.5.apk`.
 
 ## Limitations and Roadmap
 
@@ -266,6 +309,7 @@ RustEdge is an alpha-stage browser shell. Current known limitations:
 - Privacy filtering is not yet integrated into native WebView2 request interception
 - Memory reporting relies on JavaScript heap data rather than native Windows process metrics
 - No installer, code signing, auto-updater, crash reporting, or sandbox isolation
+- Android APK is debug-signed by CI; Play Store/release signing, adaptive icons, native privacy interception, and Rust JNI integration are not yet implemented
 
 Planned work is tracked toward:
 
@@ -273,7 +317,7 @@ Planned work is tracked toward:
 2. Native network interception connected to `privacy-shield`
 3. Persistent sessions, history, downloads, and bookmarks
 4. Native memory measurement and lifecycle controls
-5. Signed Windows installer, updater, and crash reporting
+5. Signed Windows installer and Android release APK, updater, and crash reporting
 
 ## Licensing
 

@@ -151,7 +151,10 @@ fn main() -> wry::Result<()> {
                     IpcMessage::GetTitle => {
                         // Title will be obtained by React from iframe.contentDocument.title
                     }
-                    IpcMessage::Navigate { .. } | IpcMessage::Reload | IpcMessage::GoBack | IpcMessage::GoForward => {
+                    IpcMessage::Navigate { .. }
+                    | IpcMessage::Reload
+                    | IpcMessage::GoBack
+                    | IpcMessage::GoForward => {
                         // Navigation handled by React via iframe
                     }
                 }

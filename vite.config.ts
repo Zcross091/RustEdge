@@ -6,6 +6,9 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    // Relative asset URLs so the same bundle works under rustedge:// and
+    // Android WebViewAssetLoader's /public/ path.
+    base: './',
     plugins: [
       react(),
       tailwindcss(),
