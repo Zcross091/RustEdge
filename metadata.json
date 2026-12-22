@@ -1,5 +1,5 @@
 {
-  "name": "RustEdge — Servo Browser Prototype & Workspace",
+  "name": "RustEdge — Rust WebView2 Browser for Windows",
   "description": "Interactive pure-Rust Servo desktop browser prototype with vertical tabs, isolated workspaces, split-screen viewports, live adblock-rust Privacy Shield, rule tester, and Cargo workspace explorer.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

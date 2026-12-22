@@ -8,6 +8,7 @@
 
 use include_dir::{include_dir, Dir};
 use privacy_shield::PrivacyShield;
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::path::PathBuf;
 use tao::dpi::LogicalSize;
@@ -64,7 +65,26 @@ fn shield_db_path() -> PathBuf {
     dir.join("privacy_shield.redb")
 }
 
+/// IPC message types for browser control
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(tag = "type", content = "payload")]
+enum IpcMessage {
+    GetMemory,
+    GetUrl,
+    GetTitle,
+    // Navigation is handled by React via iframe directly
+    // but we can expose these for future native navigation
+    Navigate { url: String },
+    Reload,
+    GoBack,
+    GoForward,
+}
+
 fn main() -> wry::Result<()> {
+    // Reduce Chromium/WebView2 bloat: disable background throttling overhead and
+    // unnecessary process features where the runtime supports command-line switches.
+    std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--disable-features=msEdgeOfferTranslate,msEdgeAccountSignIn,msShoppingAssistant,msEdgeSidebar --disable-background-networking --disable-component-update --disable-domain-reliability --disable-sync --disk-cache-size=67108864");
+
     // Initialize the real Rust privacy-shield engine with local redb persistence.
     let rules: Vec<String> = DEFAULT_RULES.iter().map(|s| s.to_string()).collect();
     let _shield = PrivacyShield::new(shield_db_path(), &rules).ok();
@@ -77,9 +97,10 @@ fn main() -> wry::Result<()> {
         .build(&event_loop)
         .expect("Failed to create RustEdge window");
 
+    // Single WebView2 for the entire app (React UI + content iframe)
     let _webview = WebViewBuilder::new()
         .with_background_color((0x1B, 0x1B, 0x1B, 0xFF))
-        .with_custom_protocol("rustedge".into(), |_id, request| {
+        .with_custom_protocol("rustedge".to_string(), move |_id, request| {
             let raw_path = request.uri().path().trim_start_matches('/');
 
             // Reject parent-directory traversal segments.
@@ -111,6 +132,31 @@ fn main() -> wry::Result<()> {
             }
         })
         .with_url("rustedge://localhost/index.html")
+        // Set up IPC handler for browser utilities
+        .with_ipc_handler(move |request| {
+            let body = request.body();
+            if let Ok(msg) = serde_json::from_str::<IpcMessage>(body) {
+                // Note: In wry 0.53, the IPC handler runs in the context of the WebView2
+                // We can't directly call evaluate_script here because we don't have the WebView handle
+                // The response mechanism would need a callback, but wry's IPC is fire-and-forget
+                // For now, the React side will handle navigation directly via iframe
+                // We only provide memory info which can be obtained from the page context
+                match msg {
+                    IpcMessage::GetMemory => {
+                        // Memory info will be fetched by React via performance.memory in the iframe
+                    }
+                    IpcMessage::GetUrl => {
+                        // URL will be obtained by React from iframe.contentWindow.location.href
+                    }
+                    IpcMessage::GetTitle => {
+                        // Title will be obtained by React from iframe.contentDocument.title
+                    }
+                    IpcMessage::Navigate { .. } | IpcMessage::Reload | IpcMessage::GoBack | IpcMessage::GoForward => {
+                        // Navigation handled by React via iframe
+                    }
+                }
+            }
+        })
         .build(&window)?;
 
     event_loop.run(move |event, _, control_flow| {

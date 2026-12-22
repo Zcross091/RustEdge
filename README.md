@@ -1,35 +1,90 @@
 # RustEdge
 
-An open-source, community-driven browser prototype combining a standalone Rust ad/tracker filtering library (`crates/privacy-shield`) with an interactive desktop-browser UI prototype built in React, TypeScript, Vite, and Tailwind CSS.
+> **RustEdge Browser — Native Windows prototype with WebView2, real web rendering, and Rust privacy filtering.**
 
-> **Project status:** `privacy-shield` is a real, tested Rust crate (`rust-toolchain.toml` pinned to `1.90.0`). The web UI in `src/` is an interactive browser mockup styled with a Fluent 2 / Mica dark shell and runs a client-side TypeScript simulation (`src/engine/adblockEngine.ts`). A native Servo desktop shell is **not** built yet.
+RustEdge is an open-source **Rust browser for Windows** built with a native `tao` + `wry` shell, Microsoft WebView2, React, and a standalone privacy-filter Rust crate. It provides a lightweight browser interface for real web pages, vertical tabs, split-screen browsing, ad/tracker filtering, and low-memory WebView2 startup defaults.
 
-## What's in This Repository
+## Table of Contents
 
-### 1. Rust Crate (`crates/privacy-shield`)
-Backed by [`adblock-rust`](https://github.com/brave/adblock-rust) (`0.13`), [`redb`](https://github.com/cberner/redb) (`2.1`), and [`crossbeam-channel`](https://github.com/crossbeam-rs/crossbeam) (`0.5`):
+- [Project Status](#project-status)
+- [Features](#features)
+- [Memory and Resource Controls](#memory-and-resource-controls)
+- [Requirements](#requirements)
+- [Quick Start](#quick-start)
+- [Development Checks](#development-checks)
+- [Remaining Work](#remaining-work)
+- [Filter Lists and Licensing](#filter-lists-and licensing)
 
-- **Network request filtering:** Evaluates `(request_url, source_url, request_type)` against Adblock Plus / EasyList-syntax rules via `adblock-rust`.
-- **Per-site & global toggles:** Persists state to `redb` (`settings` and `disabled_sites` tables) before updating in-memory `Arc<RwLock<ShieldState>>` so failed DB writes don't cause memory/disk drift.
-- **Cosmetic CSS lookup:** Generates `display: none !important;` selectors for a given page URL (`cosmetic_css_for`).
-- **Lock-free telemetry stream:** Emits `BlockedEvent` structs over a `crossbeam-channel` receiver.
-- **URL & rule helpers:** `extract_domain`, `normalize_url_input` (with percent-encoded search queries), `classify_rule_kind`, and `is_shield_active_for_domain`.
-- **Unit tests & CLI probe:** 5 passing unit tests plus a standalone `check_url` example binary.
+## Project Status
 
-### 2. Interactive Web UI Prototype (`src/`)
-Built with React 19, TypeScript, Vite, and Tailwind CSS v4:
+The project is a working desktop prototype rather than a production-ready browser engine replacement:
 
-- **Fluent 2 / Mica dark browser chrome:** Original open-source RustEdge shield-wave emblem, unified tab strip, pill omnibox with inside-the-pill Reader Mode & Shield counter, favorites bar, rounded inset viewport frame, and slim right companion rail.
-- **Vertical tabs & workspaces:** Collapsible sidebar with active tab indicator, tab groups, hover close, and switchable workspaces.
-- **Split-screen & Demo:** Resizable side-by-side simulated viewports plus a Before/After blocker demo button.
-- **Shield Lab & Release Crate views:** Rule tester, filter rule editor, simulated `redb` state controls, telemetry log, and source file viewer.
-- **Quick Search (`Ctrl+K`):** Keyboard-navigable command palette across actions, workspaces, tabs, and simulated sites.
+- Native Windows shell: **`tao` + `wry` + WebView2**
+- Browser UI: **React 19, TypeScript, Vite, and Tailwind CSS**
+- Privacy engine: **real Rust crate backed by `adblock-rust` and `redb`**
+- Real web rendering: **WebView2 with an iframe-based content surface**
+- Tab and workspace state: **local browser shell state**
+- Memory controls: **startup Chromium flags plus lightweight JavaScript heap polling**
+- Full native Chromium process management: **not yet implemented**
 
-## Planned (Not Built Yet)
+The current README no longer describes RustEdge as a Servo browser or a fully simulated mockup.
 
-- **Phase 1 — Servo bootstrap:** Minimal single-window `servoshell` host with `WebRender`.
-- **Phase 2 — Native shell UI:** Address bar, reload, and Shield toggle/counter wired to Rust state.
-- **Phase 3 — Native `http_loader` hook:** Integrate `privacy-shield` directly into Servo's `net` pipeline and inject Stylo cosmetic stylesheets before paint.
+## Features
+
+### Native Desktop Shell
+
+- Windows native window built with Rust
+- WebView2 rendering
+- Embedded Vite build served through a local `rustedge://` protocol
+- Standalone release assets; no separate React server required
+- WebView2 startup arguments aimed at reducing background network activity and cache growth
+
+### Browser Interface
+
+- Fluent/Mica-inspired dark browser chrome
+- Pill address bar
+- Back, forward, reload, and split-screen controls
+- Vertical tabs and workspaces
+- Favorites/catalog shortcuts
+- Browser command palette (`Ctrl+K`)
+- Privacy Shield controls and telemetry UI
+- Reader-mode and split-pane states
+
+### Real Web Rendering
+
+The active web viewport loads real internet pages inside the WebView2-based desktop shell. Navigation is implemented by the React content viewport, with back, forward, reload, URL, title, loading, and memory callbacks exposed to the browser chrome.
+
+Some complex browser behavior remains at the browser-shell level rather than a native Chromium process level:
+
+- iframe navigation cannot guarantee cross-origin URL/title access
+- embedded pages may refuse framing because of `X-Frame-Options` or CSP
+- downloads, popups, page permissions, extensions, profile isolation, and process cleanup need native WebView2 integration
+
+### Privacy Shield
+
+The `privacy-shield` Rust crate provides:
+
+- Adblock Plus/EasyList-style network-rule matching
+- Per-site and global toggle persistence
+- Cosmetic CSS selector lookup
+- Crossbeam telemetry events
+- Local `redb` settings and disabled-site storage
+- URL normalization and rule-kind classification
+
+## Memory and Resource Controls
+
+The Rust shell sets WebView2 additional browser arguments for the following optimizations:
+
+- Disables background networking
+- Disables component updates
+- Disables domain reliability checks
+- Disables browser synchronization
+- Caps the disk cache
+- Disables selected Edge-only integrations
+
+The UI also polls available JavaScript heap information every three seconds. `performance.memory` is Chromium/WebView2-specific and may report `—` outside supported contexts or for cross-origin pages.
+
+These measures reduce avoidable bloat but do not provide true process-level memory reclamation. Native production memory management requires WebView2 controller/process APIs and Windows process APIs.
 
 ## Repository Layout
 
@@ -37,65 +92,101 @@ Built with React 19, TypeScript, Vite, and Tailwind CSS v4:
 RustEdge/
 ├── Cargo.toml
 ├── Cargo.lock
-├── rust-toolchain.toml          # Pinned to Rust 1.90.0 (rustfmt + clippy)
-├── .github/workflows/build.yml  # Rust fmt, clippy, test, release build
+├── rust-toolchain.toml
 ├── crates/
-│   └── privacy-shield/
-│       ├── Cargo.toml
-│       ├── src/lib.rs
-│       └── examples/check_url.rs
+│   ├── privacy-shield/       # Rust ad/tracker filtering library
+│   │   ├── src/lib.rs
+│   │   └── examples/check_url.rs
+│   └── rustedge-app/         # Native Windows shell
+│       └── src/main.rs
+├── src/                      # React browser UI
+│   ├── App.tsx
+│   ├── components/
+│   ├── data/
+│   ├── engine/
+│   └── types/
+├── dist/                     # Vite production bundle, embedded by Rust
 ├── package.json
 ├── index.html
-├── vite.config.ts
-└── src/                         # React + TypeScript interactive UI prototype
-    ├── App.tsx
-    ├── index.css
-    ├── components/
-    ├── data/
-    ├── engine/adblockEngine.ts
-    └── types/
+└── vite.config.ts
 ```
+
+## Requirements
+
+- Windows 10 or Windows 11
+- Rust stable with the toolchain pinned by `rust-toolchain.toml`
+- Node.js and npm
+- WebView2 Runtime
 
 ## Quick Start
 
-### Rust Crate (`privacy-shield`)
-Requires the pinned stable toolchain in `rust-toolchain.toml` (`1.90.0`).
+### Install the Web UI dependencies
 
-```bash
-# Run unit tests
+```powershell
+npm ci
+```
+
+### Run the React UI in development mode
+
+```powershell
+npm run dev
+```
+
+### Build the embedded UI
+
+```powershell
+npm run build
+```
+
+### Check and run the Rust workspace
+
+```powershell
+cargo fmt --all -- --check
+cargo check --workspace
 cargo test --workspace
+cargo run -p rustedge-app --bin RustEdge
+```
 
-# Run the standalone URL checker example
-cargo run -p privacy-shield --example check_url
+For a release build:
 
-# Formatting and lint checks (matches CI)
+```powershell
+cargo build --release -p rustedge-app --bin RustEdge
+```
+
+The Rust build embeds the current `dist/` directory into the executable.
+
+## Development Checks
+
+```powershell
+npm run lint
+npm run build
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- --deny warnings
-
-# Build the release example binary
-cargo build --release -p privacy-shield --example check_url
+cargo test --workspace
+cargo check --workspace
 ```
 
-### Web UI Prototype
-Requires Node.js and npm.
+## Remaining Work
 
-```bash
-npm ci
-npm run dev      # Start local Vite dev server on port 3000
-npm run lint     # TypeScript type check (tsc --noEmit)
-npm run build    # Production bundle in dist/
-```
+The following items are required before calling the project production-grade:
 
-## CI / Releases
+- Replace iframe content hosting with native WebView2 navigation and tab controllers
+- Expose real cross-origin URL/title/loading state through WebView2 navigation events
+- Handle multiple WebView2 processes and per-tab lifecycle cleanup
+- Integrate privacy-shield into native network request interception
+- Add persistent tab/profile/session storage
+- Add native downloads, popups, permissions, certificates, and file dialogs
+- Add bookmark and history databases
+- Add extension support or an explicit unsupported-state policy
+- Measure RSS/working-set memory by native Windows process APIs
+- Add crash recovery and sandbox isolation
+- Replace demo-filter telemetry with live network telemetry
+- Add Windows installer, code signing, updater, and crash reporting
 
-`.github/workflows/build.yml` runs on every push (`fmt`, `clippy --deny warnings`, `cargo test --workspace`, and `cargo build --release`). Pushing a `v*` tag builds and uploads `target/release/examples/check_url` to a GitHub Release.
+## Filter Lists and Licensing
 
-*(Note: CI currently validates the Rust workspace only; run `npm run lint` and `npm run build` locally when modifying `src/`.)*
+This repository does not bundle EasyList or EasyPrivacy files directly. Unit tests and examples use the original MPL-2.0 sample ruleset included in `privacy-shield`.
 
-## Filter Lists & Licensing
+EasyList and EasyPrivacy are distributed separately under GPLv3+ and CC BY-SA 3.0+; do not redistribute downloaded lists without retaining required attribution and license terms.
 
-This repository does **not** bundle EasyList or EasyPrivacy files directly. Unit tests and examples use a small original sample ruleset under MPL-2.0.
-
-If you load EasyList or EasyPrivacy at runtime from [The EasyList authors](https://easylist.to/), note that EasyList and EasyPrivacy are dual-licensed under **GPLv3+** and **CC BY-SA 3.0+**. Any redistribution of modified EasyList files must comply with those terms and retain attribution to *The EasyList authors (https://easylist.to/)*.
-
-Source code in this repository is licensed under the **Mozilla Public License 2.0 (MPL-2.0)**.
+RustEdge source code is licensed under MPL-2.0.

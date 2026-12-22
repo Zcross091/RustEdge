@@ -54,8 +54,8 @@ const DEFAULT_SETTINGS: ShieldSettings = {
 
 export default function App() {
   const [view, setView] = useState<AppView>('browser');
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const omniboxInputRef = useRef<HTMLInputElement | null>(null);
 
   const [workspaces, setWorkspaces] = useState<Workspace[]>(() =>
@@ -525,6 +525,7 @@ export default function App() {
               onNavigateTab={handleNavigateTab}
               onHistoryStep={handleHistoryStep}
               onReloadTab={handleReloadTab}
+              updateWorkspace={updateWorkspace}
               onToggleReaderMode={handleToggleReaderMode}
               onToggleSplitScreen={handleToggleSplitScreen}
               onUpdateSplitRatio={(ratio) =>

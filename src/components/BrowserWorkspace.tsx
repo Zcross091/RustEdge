@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -12,6 +12,7 @@ import {
   ShieldOff,
   Square,
   X,
+  MemoryStick,
 } from 'lucide-react';
 import { BrowserTab, FilterRule, ShieldSettings, Workspace } from '../types/browser';
 import { resolveSimulatedPage, SIMULATED_SITE_CATALOG } from '../data/simulatedSites';
@@ -21,7 +22,7 @@ import {
   normalizeUrlInput,
 } from '../engine/adblockEngine';
 import { VerticalTabSidebar } from './VerticalTabSidebar';
-import { SimulatedWebView } from './SimulatedWebView';
+import { RealWebView, RealWebViewHandle } from './RealWebView';
 import { PrivacyShieldPopover } from './PrivacyShieldPopover';
 
 interface BrowserWorkspaceProps {
@@ -42,6 +43,7 @@ interface BrowserWorkspaceProps {
   onNavigateTab: (tabId: number, url: string) => void;
   onHistoryStep: (tabId: number, delta: -1 | 1) => void;
   onReloadTab: (tabId: number) => void;
+  updateWorkspace: (workspaceId: string, updater: (ws: Workspace) => Workspace) => void;
   onToggleReaderMode: (tabId: number) => void;
   onToggleSplitScreen: () => void;
   onUpdateSplitRatio: (ratio: number) => void;
@@ -72,6 +74,7 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
   onNavigateTab,
   onHistoryStep,
   onReloadTab,
+  updateWorkspace,
   onToggleReaderMode,
   onToggleSplitScreen,
   onUpdateSplitRatio,
@@ -87,6 +90,10 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
   const [demoPhase, setDemoPhase] = useState<'idle' | 'exposing' | 'blocking'>('idle');
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const demoTimersRef = useRef<number[]>([]);
+  
+  // Refs for RealWebView instances
+  const primaryWebViewRef = useRef<RealWebViewHandle | null>(null);
+  const secondaryWebViewRef = useRef<RealWebViewHandle | null>(null);
 
   const primaryTab: BrowserTab =
     activeWorkspace.tabs.find((t) => t.id === activeWorkspace.activeTabId) ??
@@ -99,6 +106,13 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
 
   const activeFocusedTab =
     focusedPane === 'secondary' && secondaryTab ? secondaryTab : primaryTab;
+
+  // Memory and navigation state
+  const [memoryUsage, setMemoryUsage] = useState<number | null>(null);
+  const [canGoBack, setCanGoBack] = useState(false);
+  const [canGoForward, setCanGoForward] = useState(false);
+  const [currentUrl, setCurrentUrl] = useState(activeFocusedTab.url);
+  const [currentTitle, setCurrentTitle] = useState(activeFocusedTab.title);
 
   const [omniboxValue, setOmniboxValue] = useState(activeFocusedTab.url);
 
@@ -206,6 +220,86 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
     [focusedPage, rules, settings, disabledSites]
   );
 
+  // Handlers for RealWebView events
+  const handlePrimaryLoadChange = useCallback((loading: boolean) => {
+    // Could show loading indicator
+  }, []);
+
+  const handlePrimaryUrlChange = useCallback((url: string) => {
+    setCurrentUrl(url);
+    onNavigateTab(primaryTab.id, url);
+  }, [primaryTab.id, onNavigateTab]);
+
+  const handlePrimaryTitleChange = useCallback((title: string) => {
+    setCurrentTitle(title);
+    // Update tab title in workspace
+    updateWorkspace(activeWorkspace.id, (ws) => ({
+      ...ws,
+      tabs: ws.tabs.map((t) =>
+        t.id === primaryTab.id ? { ...t, title } : t
+      ),
+    }));
+  }, [primaryTab.id, activeWorkspace.id, updateWorkspace]);
+
+  const handlePrimaryMemoryUpdate = useCallback((usedMB: number | null) => {
+    if (focusedPane === 'primary') {
+      setMemoryUsage(usedMB);
+    }
+  }, [focusedPane]);
+
+  const handlePrimaryCanGoBackChange = useCallback((canGoBack: boolean) => {
+    if (focusedPane === 'primary') {
+      setCanGoBack(canGoBack);
+    }
+  }, [focusedPane]);
+
+  const handlePrimaryCanGoForwardChange = useCallback((canGoForward: boolean) => {
+    if (focusedPane === 'primary') {
+      setCanGoForward(canGoForward);
+    }
+  }, [focusedPane]);
+
+  const handleSecondaryLoadChange = useCallback((loading: boolean) => {
+    // Could show loading indicator
+  }, []);
+
+  const handleSecondaryUrlChange = useCallback((url: string) => {
+    setCurrentUrl(url);
+    if (secondaryTab) {
+      onNavigateTab(secondaryTab.id, url);
+    }
+  }, [secondaryTab, onNavigateTab]);
+
+  const handleSecondaryTitleChange = useCallback((title: string) => {
+    setCurrentTitle(title);
+    if (secondaryTab) {
+      updateWorkspace(activeWorkspace.id, (ws) => ({
+        ...ws,
+        tabs: ws.tabs.map((t) =>
+          t.id === secondaryTab!.id ? { ...t, title } : t
+        ),
+      }));
+    }
+  }, [secondaryTab, activeWorkspace.id, updateWorkspace]);
+
+  const handleSecondaryMemoryUpdate = useCallback((usedMB: number | null) => {
+    if (focusedPane === 'secondary') {
+      setMemoryUsage(usedMB);
+    }
+  }, [focusedPane]);
+
+  const handleSecondaryCanGoBackChange = useCallback((canGoBack: boolean) => {
+    if (focusedPane === 'secondary') {
+      setCanGoBack(canGoBack);
+    }
+  }, [focusedPane]);
+
+  const handleSecondaryCanGoForwardChange = useCallback((canGoForward: boolean) => {
+    if (focusedPane === 'secondary') {
+      setCanGoForward(canGoForward);
+    }
+  }, [focusedPane]);
+
   const handleOmniboxSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     stopDemo();
@@ -221,8 +315,13 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
         <div className="flex items-center gap-0.5 shrink-0">
           <button
             type="button"
-            disabled={activeFocusedTab.historyIndex <= 0}
-            onClick={() => onHistoryStep(activeFocusedTab.id, -1)}
+            disabled={!canGoBack || activeFocusedTab.historyIndex <= 0}
+            onClick={() => {
+              const webview =
+                focusedPane === 'secondary' ? secondaryWebViewRef.current : primaryWebViewRef.current;
+              webview?.goBack();
+              onHistoryStep(activeFocusedTab.id, -1);
+            }}
             aria-label="Back"
             className="flex h-8 w-8 items-center justify-center rounded-full text-[#C5C5C5] hover:bg-white/10 hover:text-white disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed transition-colors"
           >
@@ -230,8 +329,13 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
           </button>
           <button
             type="button"
-            disabled={activeFocusedTab.historyIndex >= activeFocusedTab.history.length - 1}
-            onClick={() => onHistoryStep(activeFocusedTab.id, 1)}
+            disabled={!canGoForward || activeFocusedTab.historyIndex >= activeFocusedTab.history.length - 1}
+            onClick={() => {
+              const webview =
+                focusedPane === 'secondary' ? secondaryWebViewRef.current : primaryWebViewRef.current;
+              webview?.goForward();
+              onHistoryStep(activeFocusedTab.id, 1);
+            }}
             aria-label="Forward"
             className="flex h-8 w-8 items-center justify-center rounded-full text-[#C5C5C5] hover:bg-white/10 hover:text-white disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed transition-colors"
           >
@@ -239,12 +343,25 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => onReloadTab(activeFocusedTab.id)}
+            onClick={() => {
+              const webview =
+                focusedPane === 'secondary' ? secondaryWebViewRef.current : primaryWebViewRef.current;
+              webview?.reload();
+              onReloadTab(activeFocusedTab.id);
+            }}
             aria-label="Reload"
             className="flex h-8 w-8 items-center justify-center rounded-full text-[#C5C5C5] hover:bg-white/10 hover:text-white cursor-pointer transition-colors"
           >
             <RotateCw className="h-3.5 w-3.5" />
           </button>
+
+          {/* Memory status pill */}
+          <div className="flex items-center gap-1 px-2 py-0.5 rounded-full border border-white/8 bg-white/6 text-[10px] text-[#C5C5C5] shrink-0">
+            <MemoryStick className="h-3 w-3 shrink-0 text-[#4CC2FF]" />
+            <span>
+              {memoryUsage !== null ? `${memoryUsage} MB` : '—'}
+            </span>
+          </div>
         </div>
 
         {/* Full Pill Omnibox with Inside-the-Pill Actions */}
@@ -449,18 +566,17 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
             }}
             className="h-full min-w-0 overflow-hidden"
           >
-            <SimulatedWebView
+            <RealWebView
+              ref={primaryWebViewRef}
               tab={primaryTab}
-              rules={rules}
-              settings={settings}
-              disabledSites={disabledSites}
               isFocused={!secondaryTab || focusedPane === 'primary'}
               onFocus={() => setFocusedPane('primary')}
-              onOpenShield={() => {
-                stopDemo();
-                setFocusedPane('primary');
-                setShieldPopoverOpen(true);
-              }}
+              onLoadChange={handlePrimaryLoadChange}
+              onUrlChange={handlePrimaryUrlChange}
+              onTitleChange={handlePrimaryTitleChange}
+              onMemoryUpdate={handlePrimaryMemoryUpdate}
+              onCanGoBackChange={handlePrimaryCanGoBackChange}
+              onCanGoForwardChange={handlePrimaryCanGoForwardChange}
             />
           </div>
 
@@ -507,18 +623,17 @@ export const BrowserWorkspace: React.FC<BrowserWorkspaceProps> = ({
                 </div>
 
                 <div className="flex-1 min-h-0 overflow-hidden">
-                  <SimulatedWebView
+                  <RealWebView
+                    ref={secondaryWebViewRef}
                     tab={secondaryTab}
-                    rules={rules}
-                    settings={settings}
-                    disabledSites={disabledSites}
                     isFocused={focusedPane === 'secondary'}
                     onFocus={() => setFocusedPane('secondary')}
-                    onOpenShield={() => {
-                      stopDemo();
-                      setFocusedPane('secondary');
-                      setShieldPopoverOpen(true);
-                    }}
+                    onLoadChange={handleSecondaryLoadChange}
+                    onUrlChange={handleSecondaryUrlChange}
+                    onTitleChange={handleSecondaryTitleChange}
+                    onMemoryUpdate={handleSecondaryMemoryUpdate}
+                    onCanGoBackChange={handleSecondaryCanGoBackChange}
+                    onCanGoForwardChange={handleSecondaryCanGoForwardChange}
                   />
                 </div>
               </div>
