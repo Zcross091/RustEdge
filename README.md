@@ -1,7 +1,7 @@
 # RustEdge
 
 <p align="center">
-  <a href="https://github.com/Zcross091/RustEdge"><img src="https://img.shields.io/badge/RustEdge-Native%20Windows%20Browser-0078D4?style=flat-square" alt="RustEdge browser" /></a>
+  <a href="https://github.com/Zcross091/RustEdge"><img src="https://img.shields.io/badge/Lightweight%20Windows%20Browser-A%20RAM-Efficient%20Microsoft%20Edge%20Alternative-0078D4?style=flat-square" alt="Lightweight Windows browser and RAM-efficient Microsoft Edge alternative" /></a>
   <a href="https://github.com/Zcross091"><img src="https://img.shields.io/badge/GitHub-Zcross091-181717?style=flat-square&logo=github" alt="Zcross091 GitHub profile" /></a>
   <a href="https://github.com/Zcross091/RustEdge/releases"><img src="https://img.shields.io/github/v/release/Zcross091/RustEdge?style=flat-square&label=Release&sort=semver" alt="Latest RustEdge release" /></a>
   <img src="https://img.shields.io/badge/Platform-Windows-0078D4?style=flat-square&logo=windows&logoColor=white" alt="Windows platform" />
